@@ -18,8 +18,8 @@
 // name or placeholder works too, and so does a CSS selector, or "@save" for an element marked
 // dusk="save", data-test="save", or data-testid="save".
 //
-// Every step waits up to five seconds for what it needs, so tests never sleep. One that can't be
-// done stops the test and says what was on the page instead.
+// Every step waits up to five seconds for what it needs, so tests never sleep. WaitUpTo gives a slow
+// page longer. A step that can't be done stops the test and says what was on the page instead.
 package browser
 
 import (
@@ -36,7 +36,7 @@ import (
 	"go.laravel.com/laraveltest"
 )
 
-// timeout is how long each step waits for what it needs.
+// timeout is how long each step waits for what it needs, until WaitUpTo changes it.
 const timeout = 5 * time.Second
 
 //go:embed page.js
@@ -219,6 +219,16 @@ func (p *Page) Within(selector string, steps func(part *Page)) *Page {
 	part.scopes = append(append([]string(nil), p.scopes...), selector)
 	part.run("look within "+quote(selector), "scope")
 	steps(&part)
+
+	return p
+}
+
+// WaitUpTo changes how long the steps after it wait, for a page that needs more than the usual five
+// seconds. They still carry on as soon as they can:
+//
+//	page.Press("Create report").WaitUpTo(time.Minute).AssertSee("Your report is ready")
+func (p *Page) WaitUpTo(timeout time.Duration) *Page {
+	p.tab.timeout = timeout
 
 	return p
 }
@@ -475,8 +485,9 @@ func (p *Page) act(what, find, command string, payload map[string]any, args ...a
 		if err == nil {
 			return true
 		}
-		// The page swapped the element for a new copy just after it was found.
-		if attempt == 1 && strings.Contains(err.Error(), *element) {
+		// The page swapped the element for a new copy just after it was found, so nothing has been
+		// done to it yet. Any other error may come after a click, which mustn't happen twice.
+		if attempt == 1 && strings.Contains(err.Error(), "Timed out after") {
 			continue
 		}
 		p.fail(what, err.Error(), nil)
@@ -503,7 +514,7 @@ func (p *Page) run(what, action string, args ...any) json.RawMessage {
 		scopes = []string{}
 	}
 
-	for deadline := time.Now().Add(timeout); ; {
+	for deadline := time.Now().Add(p.tab.timeout); ; {
 		question, err := json.Marshal(map[string]any{
 			"action": action, "args": args, "scopes": scopes, "timeout": max(time.Until(deadline).Milliseconds(), 0),
 		})

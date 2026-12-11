@@ -121,6 +121,18 @@ app.visit("/dashboard").acting_as(&user).assert_see("Hello, Taylor").await;
 
 There's nothing special to do. Buttons that appear late, pages that change without reloading, and lists that fill in after a request are all waited for, for up to five seconds. You never have to guess how long to sleep.
 
+Waiting on something slower, like a report or an AI response? Give it more time:
+
+```go
+page.Press("Create report").WaitUpTo(time.Minute).AssertSee("Your report is ready")
+```
+
+```rust
+page.press("Create report").wait_up_to(1.minutes()).assert_see("Your report is ready").await;
+```
+
+That's a limit, not a delay. If the report is ready in two seconds, your test carries on after two seconds.
+
 To catch broken JavaScript, end your test with `AssertNoJavaScriptErrors()`, or `assert_no_javascript_errors()` in Rust.
 
 ## Checking the database
@@ -165,6 +177,7 @@ HEADED=1 cargo test guests_can_sign_up
 | `Select("Country", "Denmark")` | `select("Country", "Denmark")` | Picks from a dropdown |
 | `Attach("Avatar", "me.png")` | `attach("Avatar", "me.png")` | Uploads a file |
 | `Within("#post-7", …)` | `within("#post-7", …)` | Works inside one part of the page |
+| `WaitUpTo(time.Minute)` | `wait_up_to(1.minutes())` | Gives the next steps longer than five seconds |
 | `Back()` `Forward()` `Refresh()` | `back()` `forward()` `refresh()` | Uses the browser's own buttons |
 | `AcceptDialog()` `DismissDialog()` | `accept_dialog()` `dismiss_dialog()` | Clicks OK or Cancel on an alert |
 | `AcceptDialog("Taylor")` | `answer_dialog("Taylor")` | Answers a prompt |
@@ -213,6 +226,7 @@ Yes. GitHub's Ubuntu, Windows, and macOS runners come with Chrome, so `go test .
 
 ## Good to know
 
+- **Pages that take over five seconds to load** still time out, even with `WaitUpTo`, until the next browser-driver release. Waiting for something to appear on a page that has already loaded isn't affected.
 - **Server-sent events in Laravel Go** reach the browser all at once when the response finishes, rather than one by one.
 - **Logging out in Laravel Rust** has no effect on a page that uses `acting_as`. To test logging out, sign in through your own login form first.
 

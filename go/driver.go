@@ -191,9 +191,10 @@ func download(url, path, checksum string) error {
 // A connection drives one page. Closing it hands the page back to the driver, which wipes it for
 // the next test.
 type connection struct {
-	conn   net.Conn
-	reader *bufio.Reader
-	page   string
+	conn    net.Conn
+	reader  *bufio.Reader
+	page    string
+	timeout time.Duration
 }
 
 // open connects to the driver and takes a page of its own, with no cookies or storage in it.
@@ -207,8 +208,8 @@ func open(timeout time.Duration) (*connection, error) {
 		return nil, fmt.Errorf("the browser driver went away: %w", err)
 	}
 
-	c := &connection{conn: conn, reader: bufio.NewReader(conn)}
-	if err := c.send("newPage", map[string]any{"timeout": timeout.Milliseconds()}, &c.page); err != nil {
+	c := &connection{conn: conn, reader: bufio.NewReader(conn), timeout: timeout}
+	if err := c.send("newPage", nil, &c.page); err != nil {
 		conn.Close()
 
 		return nil, err
@@ -219,7 +220,7 @@ func open(timeout time.Duration) (*connection, error) {
 
 // send runs a command and decodes what it returns into value, unless value is nil.
 func (c *connection) send(command string, payload map[string]any, value any) error {
-	request := map[string]any{"id": 1, "cmd": command}
+	request := map[string]any{"id": 1, "cmd": command, "timeout": c.timeout.Milliseconds()}
 	if c.page != "" {
 		request["page"] = c.page
 	}
@@ -232,7 +233,7 @@ func (c *connection) send(command string, payload map[string]any, value any) err
 	}
 
 	// Every wait has a limit of its own, so only a browser that hung reaches this one.
-	c.conn.SetDeadline(time.Now().Add(time.Minute))
+	c.conn.SetDeadline(time.Now().Add(c.timeout + time.Minute))
 	if _, err := c.conn.Write(append(line, '\n')); err != nil {
 		return fmt.Errorf("the browser went away: %w", err)
 	}

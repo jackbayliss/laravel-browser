@@ -23,8 +23,9 @@
 //! name or placeholder works too, and so does a CSS selector, or `"@save"` for an element marked
 //! `dusk="save"`, `data-test="save"`, or `data-testid="save"`.
 //!
-//! Every step waits up to five seconds for what it needs, so tests never sleep. One that can't be
-//! done panics with what was on the page instead, and the line the step is on.
+//! Every step waits up to five seconds for what it needs, so tests never sleep.
+//! [`wait_up_to`](Steps::wait_up_to) gives a slow page longer. A step that can't be done panics with
+//! what was on the page instead, and the line the step is on.
 
 mod driver;
 mod page;

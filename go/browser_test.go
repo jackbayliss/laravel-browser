@@ -2,10 +2,13 @@ package browser_test
 
 import (
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -221,6 +224,48 @@ func TestPressingAndClicking(t *testing.T) {
 					AssertMissing("form").
 					Back().
 					AssertPathIs("/pages/clicks")
+}
+
+func TestWaitingLongerForASlowPage(t *testing.T) {
+	t.Parallel()
+
+	started := time.Now()
+	browser.Visit(t, newClient(t), "/pages/clicks").
+		Press("Create report").
+		WaitUpTo(time.Minute).
+		AssertSeeIn("#said", "report ready")
+	if took := time.Since(started); took > 15*time.Second {
+		t.Errorf("a minute is the limit, not the wait, but this took %s", took)
+	}
+
+	failure := failureOf(t, "/pages/clicks", func(page *browser.Page) {
+		page.WaitUpTo(100*time.Millisecond).Press("Create report").AssertSeeIn("#said", "report ready")
+	})
+	if !strings.Contains(failure, `doesn't say "report ready"`) {
+		t.Errorf("a short wait didn't run out:\n%s", failure)
+	}
+}
+
+// The server counts what it's sent, so a click that's made twice can't go unseen.
+func TestAClickThatTimesOutIsntMadeAgain(t *testing.T) {
+	var saves atomic.Int32
+	slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		if r.Method == http.MethodPost {
+			saves.Add(1)
+			time.Sleep(8 * time.Second)
+		}
+		fmt.Fprint(w, `<form method="post"><button>Pay</button></form>`)
+	}))
+	defer slow.Close()
+
+	failure := failureOf(t, "/", func(page *browser.Page) { page.Visit(slow.URL).Press("Pay") })
+	if !strings.Contains(failure, "timed out waiting for the page to load") {
+		t.Errorf("the failure doesn't say that the page was slow:\n%s", failure)
+	}
+	if saves.Load() != 1 {
+		t.Errorf("the form was sent %d times", saves.Load())
+	}
 }
 
 func TestDialogs(t *testing.T) {

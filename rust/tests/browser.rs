@@ -1,9 +1,12 @@
 mod app;
 
 use std::panic::AssertUnwindSafe;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use futures_util::FutureExt;
+use laravel::axum;
 use laravel::model::create;
 use laravel::testing::prelude::*;
 use laravel_browser::{Page, Visit};
@@ -264,6 +267,56 @@ async fn pressing_and_clicking(app: Application) {
 
     assert_eq!(page.text("h1").await, "Second page");
     assert!(page.url().await.ends_with("/pages/second?from=nav"));
+}
+
+#[laravel::test(app = application)]
+async fn waiting_longer_for_a_slow_page(app: Application) {
+    let started = Instant::now();
+    app.visit("/pages/clicks")
+        .press("Create report")
+        .wait_up_to(1.minutes())
+        .assert_see_in("#said", "report ready")
+        .await;
+    assert!(
+        started.elapsed() < Duration::from_secs(15),
+        "a minute is the limit, not the wait"
+    );
+
+    let hurried = app
+        .visit("/pages/clicks")
+        .wait_up_to(100.milliseconds())
+        .press("Create report");
+    let failure = failure_of(hurried.assert_see_in("#said", "report ready").into_future()).await;
+    assert!(
+        failure.contains("doesn't say \"report ready\""),
+        "a short wait didn't run out:\n{failure}"
+    );
+}
+
+/// The server counts what it's sent, so a click that's made twice can't go unseen.
+#[laravel::test(app = application)]
+async fn a_click_that_times_out_isnt_made_again(app: Application) -> laravel::Result<()> {
+    let saves = Arc::new(AtomicUsize::new(0));
+    let count = Arc::clone(&saves);
+    let form = axum::response::Html(r#"<form method="post"><button>Pay</button></form>"#);
+    let router = axum::Router::new().route(
+        "/",
+        axum::routing::get(async move || form).post(async move || {
+            count.fetch_add(1, Ordering::Relaxed);
+            tokio::time::sleep(Duration::from_secs(8)).await;
+            form
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
+    let url = format!("http://{}", listener.local_addr()?);
+    tokio::spawn(async move { axum::serve(listener, router).await });
+
+    let failure = failure_of(app.visit(url).press("Pay").into_future()).await;
+
+    assert!(failure.contains("timed out waiting for the page to load"), "{failure}");
+    assert_eq!(saves.load(Ordering::Relaxed), 1, "the form was sent more than once");
+
+    Ok(())
 }
 
 #[laravel::test(app = application)]

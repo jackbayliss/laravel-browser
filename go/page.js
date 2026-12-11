@@ -456,11 +456,14 @@
         }),
 
         seeIn: (selector, text) => holds(() => {
-            const found = visibleAll(selector);
+            const found = queryAll(root() ?? document.createDocumentFragment(), css(selector));
+            const visible = found.filter(isVisible);
 
             if (found.length === 0) return `${quote(selector)} isn't on the page`;
+            if (visible.some((el) => sees(el, text))) return null;
+            if (visible.length === 0 && sees(found[0], text)) return `${quote(selector)} says ${quote(text)}, but it's hidden`;
 
-            return found.some((el) => sees(el, text)) ? null : `${quote(selector)} doesn't say ${quote(text)}\n\nIt says: ${excerpt(found[0])}`;
+            return `${quote(selector)} doesn't say ${quote(text)}\n\nIt says: ${excerpt(visible[0] ?? found[0])}`;
         }),
 
         pathIs: (path) => holds(() => {

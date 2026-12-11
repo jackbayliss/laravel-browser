@@ -215,6 +215,7 @@ pub(crate) struct Connection {
     reader: tokio::io::BufReader<OwnedReadHalf>,
     writer: OwnedWriteHalf,
     page: Option<Value>,
+    pub(crate) timeout: Duration,
 }
 
 impl Connection {
@@ -230,12 +231,9 @@ impl Connection {
             reader: tokio::io::BufReader::new(reader),
             writer,
             page: None,
+            timeout,
         };
-        connection.page = Some(
-            connection
-                .send("newPage", json!({ "timeout": timeout.as_millis() as u64 }))
-                .await?,
-        );
+        connection.page = Some(connection.send("newPage", Value::Null).await?);
 
         Ok(connection)
     }
@@ -248,6 +246,7 @@ impl Connection {
         };
         request.insert("id".to_owned(), json!(1));
         request.insert("cmd".to_owned(), json!(command));
+        request.insert("timeout".to_owned(), json!(self.timeout.as_millis() as u64));
         if let Some(page) = &self.page {
             request.insert("page".to_owned(), page.clone());
         }
@@ -260,7 +259,7 @@ impl Connection {
             self.reader.read_line(&mut reply).await
         };
         // Every wait has a limit of its own, so only a browser that hung reaches this one.
-        match tokio::time::timeout(Duration::from_secs(60), exchange).await {
+        match tokio::time::timeout(self.timeout + Duration::from_secs(60), exchange).await {
             Ok(Ok(1..)) => {}
             Ok(Ok(0)) => return Err("the browser went away".to_owned()),
             Ok(Err(error)) => return Err(format!("the browser went away: {error}")),

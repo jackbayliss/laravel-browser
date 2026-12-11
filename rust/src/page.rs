@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 
 use laravel::Application;
 use laravel::auth::Authenticatable;
+use laravel::time::ExactDuration;
 use laravel_http::auth::RequestUser;
 use serde_json::{Value, json};
 use tokio::sync::Mutex;
@@ -15,7 +16,7 @@ use tokio::sync::Mutex;
 use crate::driver::{self, Connection};
 use crate::server::{Extend, Server};
 
-/// How long each step waits for what it needs.
+/// How long each step waits for what it needs, until `wait_up_to` changes it.
 const TIMEOUT: Duration = Duration::from_secs(5);
 
 /// The script that finds things and checks them, the same one the Go package uses.
@@ -131,6 +132,7 @@ enum Action {
     /// Ask the page whether something is so.
     Ask(&'static str, Value),
     NoJavaScriptErrors,
+    WaitUpTo(Duration),
 }
 
 /// Defines each step on both [`Steps`] and [`Page`], so a chain starts from either.
@@ -213,6 +215,19 @@ steps! {
     fn attach(field: impl Into<String>, file: impl Into<PathBuf>) {
         { let field: &String = &field; format!("attach a file to {field:?}") } =>
             Action::Attach { field, files: vec![file] }
+    }
+
+    /// Change how long the steps after this wait, for a page that needs more than the usual five
+    /// seconds. They still carry on as soon as they can:
+    ///
+    /// ```ignore
+    /// page.press("Create report").wait_up_to(1.minutes()).assert_see("Your report is ready").await;
+    /// ```
+    fn wait_up_to(time: impl Into<ExactDuration>) {
+        "wait longer".to_owned() => {
+            let time: ExactDuration = time;
+            Action::WaitUpTo(time.into())
+        }
     }
 
     /// Answer OK to the alert or confirm on the page.
@@ -568,6 +583,7 @@ impl Page {
             Action::Ask(question, args) => {
                 self.ask(question, args, &step.scopes).await?;
             }
+            Action::WaitUpTo(timeout) => self.tab.connection.lock().await.timeout = *timeout,
             Action::NoJavaScriptErrors => {
                 if let Some(error) = self.console_errors().await.into_iter().next() {
                     return Err(error.into());
@@ -600,8 +616,10 @@ impl Page {
             request["selector"] = json!(element);
             match self.send(command, request).await {
                 Ok(_) => return Ok(true),
-                // The page swapped the element for a new copy just after it was found.
-                Err(error) if !tried && error.contains(element) => tried = true,
+                // The page swapped the element for a new copy just after it was found, so nothing has
+                // been done to it yet. Any other error may come after a click, which mustn't happen
+                // twice.
+                Err(error) if !tried && error.contains("Timed out after") => tried = true,
                 Err(error) => return Err(error.into()),
             }
         }
@@ -610,7 +628,7 @@ impl Page {
     /// Ask the page something. Asking changes nothing, so when the page goes away before it
     /// answers, the next page is asked instead.
     async fn ask(&self, action: &str, args: &Value, scopes: &[String]) -> Result<Value, Problem> {
-        let deadline = Instant::now() + TIMEOUT;
+        let deadline = Instant::now() + self.tab.connection.lock().await.timeout;
 
         loop {
             let left = deadline.saturating_duration_since(Instant::now());
