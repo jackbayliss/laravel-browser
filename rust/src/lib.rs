@@ -15,8 +15,8 @@
 //! }
 //! ```
 //!
-//! There's nothing to set up. The browser is the Chrome you already have, and it opens the test's
-//! own application: the same database transaction, fakes, and clock.
+//! There's nothing to set up. [browser-driver](https://github.com/jackbayliss/browser-driver) drives
+//! the Chrome you already have, and it opens the test's own application: the same database transaction, fakes, and clock.
 //!
 //! Name things as they appear on the page, such as a field's label or a button's text. A field's
 //! name or placeholder works too, and so does a CSS selector, or `"@save"` for an element marked

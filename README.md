@@ -30,22 +30,24 @@ async fn guests_can_sign_up(app: Application) {
 }
 ```
 
-There's no server to start, no driver to install, and nothing to configure. It works with any page: Blade-style views, or React, Vue, and Svelte with Inertia.
+It's powered by [browser-driver](https://github.com/jackbayliss/browser-driver), the Rust daemon that also runs Laravel Dusk and Pest browser tests.
+
+There's no server to start, no driver to install, and nothing to configure. It works with any page: server-rendered views, or React, Vue, and Svelte with Inertia.
 
 > This is a community package. It isn't made or endorsed by Laravel.
 
 ## Installation
 
-You need Google Chrome. The first test downloads a small [driver](https://github.com/jackbayliss/browser-driver), checks that it's the one that was released, and keeps it for next time.
+You need Google Chrome. The first test downloads [browser-driver](https://github.com/jackbayliss/browser-driver), checks that it's the release this package was tested with, and keeps it for next time.
 
 **Go** 1.27 or newer:
 
 ```shell
-go get github.com/jackbayliss/laravel-browser
+go get github.com/jackbayliss/laravel-browser/go
 ```
 
 ```go
-import browser "github.com/jackbayliss/laravel-browser"
+import browser "github.com/jackbayliss/laravel-browser/go"
 ```
 
 **Rust** 1.99 or newer:
@@ -165,4 +167,4 @@ HEADED=1 cargo test guests_can_sign_up
 
 ## License
 
-Laravel Browser is open-source software licensed under the [MIT license](LICENSE.md).
+Laravel Browser is open-source software licensed under the [MIT license](LICENSE).

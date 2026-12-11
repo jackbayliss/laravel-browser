@@ -1,0 +1,412 @@
+mod app;
+
+use std::panic::AssertUnwindSafe;
+use std::time::{Duration, Instant};
+
+use futures_util::FutureExt;
+use laravel::model::create;
+use laravel::testing::prelude::*;
+use laravel_browser::{Page, Visit};
+
+use crate::app::{Note, User, create as application};
+
+#[laravel::test(app = application)]
+async fn a_guest_signs_up(app: Application) -> laravel::Result<()> {
+    app.visit("/register")
+        .fill("Name", "Taylor Otwell")
+        .fill("Email", "taylor@laravel.com")
+        .fill("Password", "secret")
+        .press("Sign up")
+        .assert_path_is("/dashboard")
+        .assert_title("Dashboard")
+        .assert_see("Hello, Taylor Otwell")
+        .press("Log out")
+        .assert_path_is("/")
+        .visit("/dashboard")
+        .assert_path_is("/register")
+        .await;
+
+    // What the browser did is in the test's own database transaction.
+    assert_eq!(
+        User::query()
+            .filter(User::email.eq("taylor@laravel.com"))
+            .count()
+            .await?,
+        1
+    );
+
+    Ok(())
+}
+
+#[laravel::test(app = application)]
+async fn a_form_comes_back_with_its_errors(app: Application) {
+    app.visit("/register")
+        .press("Sign up")
+        .assert_path_is("/register")
+        .assert_see_in("[role=alert]", "The name field is required.")
+        .await;
+}
+
+#[laravel::test(app = application)]
+async fn the_browser_acts_as_a_user(app: Application) -> laravel::Result<()> {
+    let taylor = create!(User {
+        name: "Taylor",
+        email: "taylor@laravel.com",
+        password: "secret"
+    })
+    .await?;
+
+    let page = app
+        .visit("/dashboard")
+        .acting_as(&taylor)
+        .assert_see("Hello, Taylor")
+        .await;
+    page.refresh().assert_see("Hello, Taylor").await;
+
+    app.visit("/dashboard").assert_path_is("/register").await;
+
+    Ok(())
+}
+
+#[laravel::test(app = application)]
+async fn two_browsers_dont_share_a_session(app: Application) {
+    let sign_up = async |name: &str| {
+        app.visit("/register")
+            .fill("Name", name)
+            .fill("Email", format!("{name}@laravel.com"))
+            .fill("Password", "secret")
+            .press("Sign up")
+            .await
+    };
+    let laptop = sign_up("Taylor").await;
+    let phone = sign_up("Abigail").await;
+
+    laptop.refresh().assert_see("Hello, Taylor").await;
+    phone.refresh().assert_see("Hello, Abigail").await;
+}
+
+#[laravel::test(app = application)]
+async fn a_page_drawn_by_javascript(app: Application) -> laravel::Result<()> {
+    create!(Note { body: "From the test" }).await?;
+
+    app.visit("/pages/app")
+        .assert_see("From the test")
+        .assert_count("li", 1)
+        .fill("Note", "From the browser")
+        .press("Add note")
+        .assert_see_in("ul", "From the browser")
+        .assert_count("li", 2)
+        .click("About")
+        .assert_path_is("/pages/app/about")
+        .assert_see("About this app")
+        .back()
+        .assert_see("From the browser")
+        .forward()
+        .assert_see("About this app")
+        .assert_no_javascript_errors()
+        .await;
+
+    assert_eq!(Note::query().count().await?, 2);
+
+    Ok(())
+}
+
+#[laravel::test(app = application)]
+async fn filling_fields(app: Application) {
+    let page = app
+        .visit("/pages/fields")
+        .assert_value("Email address", "old@example.com")
+        .fill("Email address", "new@example.com") // by a label with a "*" after it
+        .assert_value("email", "new@example.com") // by id
+        .fill("Password", "one") // not "Confirm password"
+        .fill("Confirm password", "two")
+        .assert_value("password", "one")
+        .assert_value("password_confirmation", "two")
+        .fill("Search posts…", "laravel") // by placeholder
+        .assert_value("Search", "laravel") // by aria-label
+        .fill("nickname", "tay") // by name
+        .fill("[name=nickname]", "otwell") // by CSS selector
+        .assert_value("nickname", "otwell")
+        .fill("Bio", "Line one\nLine two")
+        .assert_value("Bio", "Line one\nLine two")
+        .fill("Born on", "1986-06-01")
+        .assert_value("Born on", "1986-06-01")
+        .fill("Alarm", "07:30")
+        .assert_value("Alarm", "07:30")
+        .fill("Volume", "8")
+        .assert_value("Volume", "8")
+        .fill("Age", "38")
+        .assert_value("Age", "38")
+        .fill("Notes", "Final")
+        .assert_value("Notes", "Final")
+        .fill("Email address", "")
+        .assert_value("Email address", "")
+        .keys("nickname", ["!", "{enter}"])
+        .assert_value("nickname", "otwell!")
+        .await;
+
+    // The page's own listeners heard all of it, as a framework's would.
+    for event in [
+        "input user_email new@example.com",
+        "input born 1986-06-01",
+        "change volume 8",
+        "input notes Final",
+    ] {
+        page.assert_see_in("#events", event).await;
+    }
+}
+
+#[laravel::test(app = application)]
+async fn checking_and_choosing(app: Application) {
+    let page = app
+        .visit("/pages/fields")
+        .assert_not_checked("I agree to the terms")
+        .check("I agree to the terms")
+        .check("I agree to the terms") // already checked, so it stays checked
+        .assert_checked("I agree to the terms")
+        .check("Remember me") // a hidden input with a drawn box
+        .assert_checked("Remember me")
+        .assert_checked("Send me updates")
+        .uncheck("Send me updates")
+        .assert_not_checked("Send me updates")
+        .check("Large")
+        .assert_checked("Large")
+        .check("Small")
+        .assert_not_checked("Large")
+        .check("Notifications") // a button that acts as a switch
+        .assert_checked("Notifications")
+        .select("Country", "Denmark")
+        .assert_value("Country", "Denmark")
+        .assert_value("Country", "dk")
+        .select("country", "uk")
+        .assert_value("Country", "United Kingdom")
+        .select("Skills", "Go")
+        .select("Skills", "Rust")
+        .select("Plan", "Pro") // a list made of divs, which opens late
+        .assert_see_in("#plan", "Pro")
+        .assert_see_in("#events", "change terms on=true")
+        .attach("Avatar", "Cargo.toml") // a hidden input, as upload buttons have
+        .assert_see_in("#events", "change avatar Cargo.toml")
+        .assert_enabled("Save")
+        .assert_disabled("Publish")
+        .await;
+
+    let skills = page
+        .script("[...document.querySelector('[name=skills]').selectedOptions].map((o) => o.text)")
+        .await;
+    assert_eq!(skills, json!(["Go", "Rust"]));
+}
+
+#[laravel::test(app = application)]
+async fn pressing_and_clicking(app: Application) {
+    let page = app.visit("/pages/clicks").await;
+
+    for (what, steps, said) in [
+        ("a button whose name a link shares", page.press("Log in"), "form login"),
+        ("an exact name before a longer one", page.press("Save"), "saved"),
+        ("part of a name", page.press("as draft"), "draft"),
+        ("a submit input", page.press("Send it"), "sent"),
+        ("a name shown in capitals", page.press("Sign up"), "shouted"),
+        ("a name for screen readers", page.press("Close"), "closed"),
+        ("an icon's title", page.press("Find"), "searched"),
+        ("a test marker", page.press("@archive"), "archived"),
+        (
+            "something that isn't a button",
+            page.click("A row you can click"),
+            "row",
+        ),
+        ("a CSS selector", page.click("#post-2 button"), "deleted 2"),
+        ("the first of several", page.press("Delete"), "deleted 1"),
+        (
+            "one part of the page",
+            page.within("#post-2", |post| post.press("Delete")),
+            "deleted 2",
+        ),
+        (
+            "after that part",
+            page.within("#post-2", |post| post.assert_see("Second post"))
+                .press("Delete"),
+            "deleted 1",
+        ),
+        ("one that's below the fold", page.press("Far below"), "far"),
+        (
+            "one that shows up late",
+            page.press("Wait for it").press("Better late"),
+            "late",
+        ),
+        (
+            "one that's covered for a while",
+            page.press("Uncover").press("Covered"),
+            "covered",
+        ),
+        ("one that's moving", page.press("Slide").press("Catch me"), "caught"),
+        (
+            "one that keeps being replaced",
+            page.press("Churn").press("Fresh"),
+            "churned",
+        ),
+    ] {
+        println!("{what}");
+        page.script("say('')").await;
+        steps.assert_see_in("#said", said).await;
+    }
+
+    page.assert_see("All posts") // in capitals on the page
+        .assert_dont_see("Secret")
+        .press("Dismiss")
+        .assert_dont_see("Going away")
+        .click("Log in")
+        .assert_path_is("/pages/second?from=nav")
+        .assert_path_is("/pages/*")
+        .assert_visible("h1")
+        .assert_missing("form")
+        .await;
+
+    assert_eq!(page.text("h1").await, "Second page");
+    assert!(page.url().await.ends_with("/pages/second?from=nav"));
+}
+
+#[laravel::test(app = application)]
+async fn dialogs(app: Application) {
+    app.visit("/pages/clicks")
+        .press("Warn")
+        .accept_dialog()
+        .press("Ask")
+        .accept_dialog()
+        .assert_see_in("#said", "yes")
+        .press("Ask")
+        .dismiss_dialog()
+        .assert_see_in("#said", "no")
+        .press("Greet")
+        .answer_dialog("Taylor")
+        .assert_see_in("#said", "hello Taylor")
+        .await;
+}
+
+#[laravel::test(app = application)]
+async fn devices_and_dark_mode(app: Application) {
+    let page = app
+        .visit("/pages/second")
+        .assert_see("light")
+        .in_dark_mode()
+        .refresh()
+        .assert_see("dark")
+        .on_mobile()
+        .await;
+    assert_eq!(page.script("innerWidth").await, 390);
+
+    let page = page.resize(800, 600).await;
+    assert_eq!(page.script("innerWidth").await, 800);
+
+    // The page is wiped before another test gets it.
+    drop(page);
+    app.visit("/pages/second").assert_see("light").await;
+}
+
+#[laravel::test(app = application)]
+async fn a_screenshot_is_saved(app: Application) -> laravel::Result<()> {
+    let directory = tempfile::tempdir()?;
+    let path = directory.path().join("shots/home.png");
+
+    app.visit("/").screenshot(&path).await;
+
+    assert!(std::fs::read(path)?.starts_with(b"\x89PNG"));
+
+    Ok(())
+}
+
+#[laravel::test(app = application)]
+async fn steps_dont_wait_longer_than_they_need(app: Application) {
+    let page = app.visit("/pages/clicks").await;
+
+    let started = Instant::now();
+    for _ in 0..50 {
+        page.press("Save").assert_see_in("#said", "saved").await;
+    }
+    let each = started.elapsed() / 50;
+
+    println!("a press and an assertion took {each:?}");
+    assert!(
+        each < Duration::from_millis(100),
+        "a press and an assertion took {each:?}"
+    );
+}
+
+/// The message that steps which should fail panic with.
+async fn failure_of(steps: impl Future<Output = Page>) -> String {
+    let panic = AssertUnwindSafe(steps)
+        .catch_unwind()
+        .await
+        .expect_err("the steps passed, but they should have failed");
+
+    *panic.downcast::<String>().expect("the panic has a message")
+}
+
+/// Every step fails when it should. A step that can't fail proves nothing.
+macro_rules! failures {
+    ($($name:ident: $path:literal $(. $step:ident($($argument:expr),*))+ => [$($want:literal),+],)*) => {
+        mod failures {
+            use super::*;
+
+            $(
+                #[laravel::test(app = application)]
+                async fn $name(app: Application) {
+                    let failure = failure_of(app.visit($path)$(.$step($($argument),*))+.into_future()).await;
+
+                    for want in [$($want),+, &format!("at {}:", file!())] {
+                        assert!(failure.contains(want), "the failure doesn't say {want:?}:\n{failure}");
+                    }
+                }
+            )*
+        }
+    };
+}
+
+failures! {
+    press: "/register".press("Register") => ["couldn't press \"Register\": there's no button \"Register\"", "The page has: \"Sign up\"", "/register", "Screenshot:"],
+    press_a_link: "/pages/second".press("Back to clicks") => ["there's no button", "There are none on the page."],
+    press_disabled: "/pages/fields".press("Publish") => ["can't be clicked: it's disabled"],
+    press_covered: "/pages/clicks".press("Covered") => ["can't be clicked: <div id=\"overlay\"> is covering it"],
+    press_hidden: "/pages/clicks".press("Secret") => ["there's no button \"Secret\""],
+    click: "/pages/second".click("Nowhere") => ["there's no link or button \"Nowhere\"", "\"Back to clicks\""],
+    fill: "/register".fill("Phone", "1") => ["there's no field \"Phone\"", "The page has: \"Name\", \"Email\", \"Password\""],
+    fill_disabled: "/pages/fields".fill("Locked", "1") => ["can't be filled: it's disabled"],
+    fill_a_list: "/pages/fields".fill("Country", "Denmark") => ["choose an option with select instead"],
+    fill_a_bad_date: "/pages/fields".fill("Born on", "June") => ["\"June\" isn't a date"],
+    check: "/pages/fields".check("Nothing") => ["there's no checkbox, radio or switch \"Nothing\"", "\"I agree to the terms\""],
+    select: "/pages/fields".select("Country", "Narnia") => ["has no option \"Narnia\"", "\"Denmark\""],
+    select_in_divs: "/pages/fields".select("Plan", "Gold") => ["there's no option \"Gold\"", "\"Pro Max\""],
+    attach: "/pages/fields".attach("Avatar", "missing.png") => ["there's no file at", "missing.png"],
+    within: "/pages/clicks".within("#post-9", |post| post) => ["\"#post-9\" isn't on the page"],
+    see: "/".assert_see("Goodbye") => ["the page doesn't say \"Goodbye\"", "It says: Welcome"],
+    see_elsewhere: "/pages/clicks".within("#post-1", |post| post.assert_see("Second post")) => ["It says: First post Delete"],
+    dont_see: "/".assert_dont_see("Welcome") => ["the page says \"Welcome\""],
+    see_in: "/".assert_see_in("h1", "Bye") => ["\"h1\" doesn't say \"Bye\""],
+    path: "/".assert_path_is("/home") => ["the page is \"/\", not \"/home\""],
+    title: "/".assert_title("Away") => ["the title is \"Home\", not \"Away\""],
+    visible: "/".assert_visible("h2") => ["\"h2\" isn't on the page"],
+    missing: "/".assert_missing("h1") => ["\"h1\" is on the page"],
+    count: "/pages/clicks".assert_count(".card", 3usize) => ["there are 2 of \".card\" on the page, not 3"],
+    value: "/pages/fields".assert_value("Locked", "yes") => ["has \"no\", not \"yes\""],
+    checked: "/pages/fields".assert_checked("I agree to the terms") => ["is not checked"],
+    not_checked: "/pages/fields".assert_not_checked("Send me updates") => ["is checked"],
+    enabled: "/pages/fields".assert_enabled("Publish") => ["\"Publish\" is disabled"],
+    disabled: "/pages/fields".assert_disabled("Save") => ["\"Save\" is enabled"],
+    a_server_error: "/broken".assert_see("Printed") => ["Server error: GET /broken: the printer is on fire"],
+    javascript: "/pages/clicks".press("Break").assert_no_javascript_errors() => ["nothing is not defined"],
+    an_open_dialog: "/pages/clicks".press("Ask").assert_see("All") => ["the page is showing the confirm \"Sure?\"", "accept_dialog"],
+}
+
+#[laravel::test(app = application)]
+async fn a_failure_names_the_line_of_its_step(app: Application) {
+    let line = line!() + 4;
+    #[rustfmt::skip]
+    let steps = app
+        .visit("/pages/clicks")
+        .press("Nothing")
+        .press("Save");
+
+    let failure = failure_of(steps.into_future()).await;
+
+    assert!(failure.contains(&format!("browser.rs:{line}:")), "{failure}");
+}

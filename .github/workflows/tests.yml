@@ -1,0 +1,218 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    # Weekly, on the newest dependencies, so a Laravel or Chrome release that breaks us shows up here
+    # before anyone upgrades into it.
+    - cron: '0 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  BROWSER_SCREENSHOTS: ${{ github.workspace }}/screenshots
+
+jobs:
+  go:
+    name: Go (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+
+    defaults:
+      run:
+        shell: bash
+        working-directory: go
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+
+      - name: Use the newest dependencies
+        if: github.event_name == 'schedule'
+        run: go get -u ./... && go mod tidy
+
+      - name: Check formatting
+        if: runner.os == 'Linux'
+        run: test -z "$(gofmt -l .)" || { gofmt -d .; exit 1; }
+
+      - name: Lint
+        if: runner.os == 'Linux'
+        run: |
+          go mod tidy -diff
+          go vet ./...
+          # Staticcheck crashes on the generic method our test application calls, so it skips tests.
+          go run honnef.co/go/tools/cmd/staticcheck@2026.2.2 -tests=false ./...
+
+      - name: Test
+        run: go test -race ./...
+
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: screenshots-go-${{ runner.os }}
+          path: screenshots
+          if-no-files-found: ignore
+          retention-days: 7
+
+  rust:
+    name: Rust (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+
+    defaults:
+      run:
+        shell: bash
+        working-directory: rust
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+
+      - name: Use the newest dependencies
+        if: github.event_name == 'schedule'
+        run: cargo update
+
+      - name: Check formatting
+        if: runner.os == 'Linux'
+        run: cargo fmt --check
+
+      - name: Lint
+        run: cargo clippy --all-targets --locked -- -D warnings
+
+      - name: Test
+        run: cargo test --locked
+
+      - name: Check the documentation
+        if: runner.os == 'Linux'
+        run: cargo doc --no-deps --locked
+        env:
+          RUSTDOCFLAGS: -D warnings
+
+      - name: Check that the published crate builds
+        if: runner.os == 'Linux'
+        run: cargo package --locked
+
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: screenshots-rust-${{ runner.os }}
+          path: screenshots
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # What the README promises: a new Laravel application, one install command, and a test that works.
+  starter:
+    name: New Laravel ${{ matrix.name }} app
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Go
+            app: laravel/go
+          - name: Rust
+            app: laravel/rust
+
+    services:
+      postgres:
+        image: pgvector/pgvector:pg18
+        env:
+          POSTGRES_PASSWORD: password
+          POSTGRES_DB: laravel
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+
+    env:
+      DATABASE_URL: postgres://postgres:password@127.0.0.1:5432/laravel
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: laravel-browser
+
+      - uses: actions/checkout@v7
+        with:
+          repository: ${{ matrix.app }}
+          path: app
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - uses: actions/setup-go@v7
+        if: matrix.name == 'Go'
+        with:
+          go-version-file: app/go.mod
+          cache-dependency-path: app/go.sum
+
+      - uses: dtolnay/rust-toolchain@stable
+        if: matrix.name == 'Rust'
+
+      - uses: Swatinem/rust-cache@v2
+        if: matrix.name == 'Rust'
+        with:
+          workspaces: app
+
+      - name: Create the application
+        working-directory: app
+        run: |
+          cp .env.example .env
+          npm ci
+          npm run build
+
+      - name: Test it in a browser
+        if: matrix.name == 'Go'
+        working-directory: app
+        run: |
+          go mod edit -replace github.com/jackbayliss/laravel-browser/go=../laravel-browser/go
+          go get github.com/jackbayliss/laravel-browser/go
+          cp ../laravel-browser/.github/starters/browser_test.go tests/
+          go test ./...
+
+      - name: Test it in a browser
+        if: matrix.name == 'Rust'
+        working-directory: app
+        run: |
+          cargo add --dev --path ../laravel-browser/rust
+          cp ../laravel-browser/.github/starters/browser.rs tests/
+          cargo test
+
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: screenshots-starter-${{ matrix.name }}
+          path: screenshots
+          if-no-files-found: ignore
+          retention-days: 7

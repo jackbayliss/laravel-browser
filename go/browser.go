@@ -10,8 +10,8 @@
 //			AssertSee("Welcome, Taylor")
 //	}
 //
-// There's nothing to set up. The browser is the Chrome you already have, and it opens the test's
-// own application: the same database transaction, fakes, clock, and logged-in user.
+// There's nothing to set up. browser-driver (github.com/jackbayliss/browser-driver) drives the Chrome
+// you already have, and it opens the test's own application: the same database transaction, fakes, clock, and logged-in user.
 //
 // Name things as they appear on the page, such as a field's label or a button's text. A field's
 // name or placeholder works too, and so does a CSS selector, or "@save" for an element marked
@@ -38,7 +38,7 @@ import (
 // timeout is how long each step waits for what it needs.
 const timeout = 5 * time.Second
 
-//go:embed runtime/page.js
+//go:embed page.js
 var runtimeJS string
 
 // Page is a page open in the browser. Its steps run in order, and return it for chaining.
@@ -388,7 +388,7 @@ func (p *Page) AssertNoJavaScriptErrors() *Page {
 	p.t.Helper()
 
 	if errors := p.consoleErrors(); len(errors) > 0 {
-		p.fail("have no JavaScript errors", errors[0], nil)
+		p.fail("run without JavaScript errors", errors[0], nil)
 	}
 
 	return p

@@ -63,7 +63,7 @@ func routes(route *routing.Router, _ *config.Config) {
 		"/pages/fields": "fields", "/pages/clicks": "clicks", "/pages/second": "second", "/pages/app": "app", "/pages/app/about": "app",
 	} {
 		route.Get(path, func(*web.Request) *web.Response {
-			contents, err := os.ReadFile("fixtures/" + file + ".html")
+			contents, err := os.ReadFile("../fixtures/" + file + ".html")
 			if err != nil {
 				return web.Fail(err)
 			}

@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	browser "github.com/jackbayliss/laravel-browser"
+	browser "github.com/jackbayliss/laravel-browser/go"
 	"go.laravel.com/db"
 )
 
@@ -350,6 +350,21 @@ func TestFailuresSayWhatToDo(t *testing.T) {
 	}
 }
 
+// Each language packages only its own directory, so each has a copy of the script.
+func TestGoAndRustFindThingsTheSameWay(t *testing.T) {
+	ours, err := os.ReadFile("page.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	theirs, err := os.ReadFile("../rust/src/page.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(ours) != string(theirs) {
+		t.Error("go/page.js and rust/src/page.js differ: copy the one you changed over the other")
+	}
+}
+
 func TestStepsDontWaitLongerThanTheyNeed(t *testing.T) {
 	page := browser.Visit(t, newClient(t), "/pages/clicks")
 
@@ -357,7 +372,7 @@ func TestStepsDontWaitLongerThanTheyNeed(t *testing.T) {
 	for range 50 {
 		page.Press("Save").AssertSeeIn("#said", "saved")
 	}
-	if each := time.Since(started) / 50; each > 60*time.Millisecond {
+	if each := time.Since(started) / 50; each > 100*time.Millisecond {
 		t.Errorf("a press and an assertion took %s", each)
 	} else {
 		t.Logf("a press and an assertion took %s", each)

@@ -31,7 +31,9 @@ pub(crate) struct Server {
 
 impl Server {
     pub(crate) async fn start(app: Application) -> Result<Self, String> {
-        app.boot().await.map_err(|error| format!("the application failed to boot: {error:#}"))?;
+        app.boot()
+            .await
+            .map_err(|error| format!("the application failed to boot: {error:#}"))?;
 
         let failed = |error: std::io::Error| format!("the application couldn't be served: {error}");
         let listener = TcpListener::bind("127.0.0.1:0").await.map_err(failed)?;
@@ -43,7 +45,9 @@ impl Server {
             let shared = Arc::clone(&shared);
             move |request: Request| handle(router.clone(), Arc::clone(&shared), request)
         };
-        let service = Router::new().fallback(handler).into_make_service_with_connect_info::<SocketAddr>();
+        let service = Router::new()
+            .fallback(handler)
+            .into_make_service_with_connect_info::<SocketAddr>();
         let task = tokio::spawn(async move {
             let _ = laravel::axum::serve(listener, service).await;
         });
@@ -52,12 +56,20 @@ impl Server {
     }
 
     pub(crate) fn extend(&self, extend: Extend) {
-        self.shared.extend.lock().unwrap_or_else(PoisonError::into_inner).push(extend);
+        self.shared
+            .extend
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(extend);
     }
 
     /// What went wrong on the server, to show beside a step that fails because of it.
     pub(crate) fn errors(&self) -> Vec<String> {
-        self.shared.errors.lock().unwrap_or_else(PoisonError::into_inner).clone()
+        self.shared
+            .errors
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
     }
 }
 
@@ -78,7 +90,11 @@ async fn handle(router: Router, shared: Arc<Shared>, mut request: Request) -> Re
     let response = match tokio::spawn(router.oneshot(request)).await {
         Ok(response) => response.into_response(),
         Err(error) => {
-            return (laravel::axum::http::StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response();
+            return (
+                laravel::axum::http::StatusCode::INTERNAL_SERVER_ERROR,
+                error.to_string(),
+            )
+                .into_response();
         }
     };
 
@@ -87,7 +103,11 @@ async fn handle(router: Router, shared: Arc<Shared>, mut request: Request) -> Re
             Some(handled) => format!("{:#}", handled.error),
             None => response.status().to_string(),
         };
-        shared.errors.lock().unwrap_or_else(PoisonError::into_inner).push(format!("{line}: {reason}"));
+        shared
+            .errors
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(format!("{line}: {reason}"));
     }
 
     response

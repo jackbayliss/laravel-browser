@@ -20,11 +20,26 @@ type Result<T> = std::result::Result<T, String>;
 const VERSION: &str = "0.2.1";
 
 const CHECKSUMS: [(&str, &str); 5] = [
-    ("driverd-darwin-arm64", "e1a1739710c266e05e8b0d373da250125661dde016e5f3e655877fabb9397e9d"),
-    ("driverd-darwin-x64", "fb92d028837ffd62fafff97188ce1c953da27d2cd2d43751b750d2d7060496b3"),
-    ("driverd-linux-arm64", "45d5483d3a80af0a8ec017f5cdb795da60a003219c0afeceb2376e7db508ff02"),
-    ("driverd-linux-x64", "76510d59a9c0033a7568321c5a2e323adb3093b312eb7ea30bf0d9a30f43b5bb"),
-    ("driverd-windows-x64.exe", "2fc1871412369153b7d720304e12df3d5058955d4b99dbdcc9d80cbf3c9101d2"),
+    (
+        "driverd-darwin-arm64",
+        "e1a1739710c266e05e8b0d373da250125661dde016e5f3e655877fabb9397e9d",
+    ),
+    (
+        "driverd-darwin-x64",
+        "fb92d028837ffd62fafff97188ce1c953da27d2cd2d43751b750d2d7060496b3",
+    ),
+    (
+        "driverd-linux-arm64",
+        "45d5483d3a80af0a8ec017f5cdb795da60a003219c0afeceb2376e7db508ff02",
+    ),
+    (
+        "driverd-linux-x64",
+        "76510d59a9c0033a7568321c5a2e323adb3093b312eb7ea30bf0d9a30f43b5bb",
+    ),
+    (
+        "driverd-windows-x64.exe",
+        "2fc1871412369153b7d720304e12df3d5058955d4b99dbdcc9d80cbf3c9101d2",
+    ),
 ];
 
 static ADDRESS: OnceCell<String> = OnceCell::const_new();
@@ -79,14 +94,23 @@ fn start(binary: &Path) -> Result<String> {
     let mut said = child.stderr.take().expect("stderr is piped");
     let _ = BufReader::new(child.stdout.take().expect("stdout is piped")).read_line(&mut line);
 
-    let Some((address, version)) = line.trim().strip_prefix("listening ").and_then(|line| line.split_once(' ')) else {
+    let Some((address, version)) = line
+        .trim()
+        .strip_prefix("listening ")
+        .and_then(|line| line.split_once(' '))
+    else {
         let mut reason = String::new();
         let _ = said.read_to_string(&mut reason);
 
-        return Err(format!("the browser didn't start: {}", reason.trim().trim_start_matches("Error: ")));
+        return Err(format!(
+            "the browser didn't start: {}",
+            reason.trim().trim_start_matches("Error: ")
+        ));
     };
     if version != format!("driverd/{VERSION}") {
-        return Err(format!("BROWSER_DRIVER_BINARY is {version}, but this crate needs driverd/{VERSION}"));
+        return Err(format!(
+            "BROWSER_DRIVER_BINARY is {version}, but this crate needs driverd/{VERSION}"
+        ));
     }
 
     // Whatever the driver says later is read and dropped, so it never blocks on a full pipe.
@@ -103,7 +127,11 @@ async fn binary() -> Result<PathBuf> {
         return Ok(binary.into());
     }
 
-    let os = if cfg!(target_os = "macos") { "darwin" } else { std::env::consts::OS };
+    let os = if cfg!(target_os = "macos") {
+        "darwin"
+    } else {
+        std::env::consts::OS
+    };
     let arch = if cfg!(target_arch = "aarch64") { "arm64" } else { "x64" };
     let file = format!("driverd-{os}-{arch}{}", std::env::consts::EXE_SUFFIX);
     let Some((_, checksum)) = CHECKSUMS.into_iter().find(|(name, _)| *name == file) else {
@@ -138,7 +166,9 @@ fn cache() -> PathBuf {
     } else if cfg!(target_os = "macos") {
         env("HOME").map(|home| Path::new(&home).join("Library/Caches"))
     } else {
-        env("XDG_CACHE_HOME").map(PathBuf::from).or_else(|| env("HOME").map(|home| Path::new(&home).join(".cache")))
+        env("XDG_CACHE_HOME")
+            .map(PathBuf::from)
+            .or_else(|| env("HOME").map(|home| Path::new(&home).join(".cache")))
     };
 
     directory.unwrap_or_else(std::env::temp_dir).join("browser-driver")
@@ -146,11 +176,18 @@ fn cache() -> PathBuf {
 
 /// Save `url` to `path` once its checksum matches. It's written under a name of its own first, so
 /// test processes that all start at once never run each other's half-written file.
-async fn download(url: &str, path: &Path, checksum: &str) -> std::result::Result<(), Box<dyn std::error::Error + Send + Sync>> {
+async fn download(
+    url: &str,
+    path: &Path,
+    checksum: &str,
+) -> std::result::Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let client = reqwest::Client::builder().timeout(Duration::from_secs(120)).build()?;
     let binary = client.get(url).send().await?.error_for_status()?.bytes().await?;
 
-    let sum: String = Sha256::digest(&binary).iter().map(|byte| format!("{byte:02x}")).collect();
+    let sum: String = Sha256::digest(&binary)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
     if sum != checksum {
         return Err("the file isn't the one that was released".into());
     }
@@ -183,13 +220,22 @@ pub(crate) struct Connection {
 impl Connection {
     /// Connect to the driver and take a page, with no cookies or storage in it.
     pub(crate) async fn open(timeout: Duration) -> Result<Self> {
-        let stream =
-            TcpStream::connect(address().await?).await.map_err(|error| format!("the browser driver went away: {error}"))?;
+        let stream = TcpStream::connect(address().await?)
+            .await
+            .map_err(|error| format!("the browser driver went away: {error}"))?;
         let _ = stream.set_nodelay(true);
         let (reader, writer) = stream.into_split();
 
-        let mut connection = Self { reader: tokio::io::BufReader::new(reader), writer, page: None };
-        connection.page = Some(connection.send("newPage", json!({ "timeout": timeout.as_millis() as u64 })).await?);
+        let mut connection = Self {
+            reader: tokio::io::BufReader::new(reader),
+            writer,
+            page: None,
+        };
+        connection.page = Some(
+            connection
+                .send("newPage", json!({ "timeout": timeout.as_millis() as u64 }))
+                .await?,
+        );
 
         Ok(connection)
     }
@@ -225,7 +271,10 @@ impl Connection {
         if response["ok"] == true {
             Ok(response["value"].take())
         } else {
-            Err(response["error"].as_str().unwrap_or("the browser driver failed").to_owned())
+            Err(response["error"]
+                .as_str()
+                .unwrap_or("the browser driver failed")
+                .to_owned())
         }
     }
 }

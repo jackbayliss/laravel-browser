@@ -1,0 +1,519 @@
+// Finds things on the page the way a person would, and checks what they'd see. The Go and Rust
+// clients send this one file, so both find the same elements and fail with the same messages.
+//
+// It builds on the runtime that browser-driver puts in every page (globalThis.__driver), and
+// answers { ok: true, value } or { ok: false, message, seen }. It only throws when the page goes
+// away underneath it, which the clients take as "ask again on the next page".
+(async ({ action, args, scopes, timeout }) => {
+    const driver = globalThis.__driver;
+
+    if (!driver || !document.documentElement) {
+        throw new Error('driver runtime missing');
+    }
+
+    const deadline = performance.now() + timeout;
+
+    const BUTTONS = 'button, input[type=submit], input[type=button], input[type=reset], input[type=image], [role=button], summary';
+    const CLICKABLE = `a[href], ${BUTTONS}, [role=link], [role=tab], [role=menuitem], [role=option], [role=switch], [role=checkbox], [role=radio], [onclick]`;
+    const TOGGLES = 'input[type=checkbox], input[type=radio], [role=checkbox], [role=radio], [role=switch]';
+    const FIELDS = `input:not([type=hidden]):not([type=submit]):not([type=button]):not([type=reset]):not([type=image]), textarea, select, [contenteditable]:not([contenteditable=false]), [role=textbox], [role=combobox], ${TOGGLES}`;
+
+    // Typing into these does nothing useful in Chrome, so their value is set instead.
+    const PICKERS = ['date', 'time', 'datetime-local', 'month', 'week', 'color', 'range'];
+
+    const tidy = (text) => (text ?? '').replace(/\s+/g, ' ').trim();
+    const same = (a, b) => tidy(a).toLowerCase() === tidy(b).toLowerCase();
+    const within = (text, part) => tidy(text).toLowerCase().includes(tidy(part).toLowerCase());
+    const quote = (text) => `"${text}"`;
+
+    const isVisible = (el) => {
+        const rect = el.getBoundingClientRect();
+
+        return rect.width > 0 && rect.height > 0 && el.checkVisibility({ visibilityProperty: true });
+    };
+
+    const queryAll = (root, selector) => {
+        try {
+            return [...root.querySelectorAll(selector)];
+        } catch {
+            return [];
+        }
+    };
+
+    const isSelector = (selector) => {
+        try {
+            document.createDocumentFragment().querySelector(selector);
+
+            return true;
+        } catch {
+            return false;
+        }
+    };
+
+    // "@save" finds the element a template marked for its tests, whichever attribute it used.
+    const marked = (name) => ['dusk', 'data-test', 'data-testid', 'data-dusk']
+        .map((attribute) => `[${attribute}="${CSS.escape(name)}"]`)
+        .join(', ');
+
+    const css = (selector) => selector.startsWith('@') ? marked(selector.slice(1)) : selector;
+
+    // The element that steps look inside: the page, or what within() narrowed it to.
+    const root = () => {
+        let element = document;
+
+        for (const scope of scopes) {
+            const found = queryAll(element, css(scope));
+            element = found.find(isVisible) ?? found[0];
+
+            if (!element) {
+                return null;
+            }
+        }
+
+        return element;
+    };
+
+    const nameOfButton = (el) => [
+        el instanceof HTMLInputElement ? (el.value || el.alt || (el.type === 'submit' ? 'Submit' : '')) : (el.innerText ?? el.textContent),
+        el.getAttribute('aria-label'),
+        el.title,
+        // An icon button is known by its picture.
+        ...[...el.querySelectorAll('img[alt], svg title')].map((icon) => icon.getAttribute?.('alt') ?? icon.textContent),
+    ].filter((name) => tidy(name) !== '');
+
+    // What's written next to a field, without the "*" or ":" that often follows it.
+    const labelsOf = (el) => [
+        ...[...(el.labels ?? [])].map((label) => label.innerText || label.textContent),
+        ...(el.getAttribute('aria-labelledby') ?? '').split(/\s+/).filter(Boolean).map((id) => document.getElementById(id)?.textContent),
+        el.getAttribute('aria-label'),
+    ].map((label) => tidy(label).replace(/\s*[*:]+$/, '')).filter((label) => label !== '');
+
+    const idsOf = (el) => [el.getAttribute('placeholder'), el.getAttribute('name'), el.id].filter(Boolean);
+
+    // Ways to find an element, best first. The first way that finds a visible one wins, so an exact
+    // label always beats one that only contains the words.
+    const firstOf = (ways, accepts = isVisible) => {
+        for (const way of ways) {
+            const found = way().filter(accepts);
+
+            if (found.length > 0) {
+                return found[0];
+            }
+        }
+
+        return null;
+    };
+
+    // The smallest elements whose own text matches, for clicking on something that isn't a button.
+    const byText = (scope, matches) => queryAll(scope, '*').filter((el) => !['SCRIPT', 'STYLE', 'HEAD', 'TITLE'].includes(el.tagName)
+        && matches(el.innerText ?? el.textContent)
+        && ![...el.children].some((child) => matches(child.innerText ?? child.textContent)));
+
+    const named = (elements, name) => [
+        () => elements().filter((el) => nameOfButton(el).some((text) => same(text, name))),
+        () => elements().filter((el) => el.id === name || el.getAttribute('name') === name),
+    ];
+
+    const finders = {
+        button: (scope, name) => firstOf([
+            ...named(() => queryAll(scope, BUTTONS), name),
+            () => queryAll(scope, name),
+            () => queryAll(scope, BUTTONS).filter((el) => nameOfButton(el).some((text) => within(text, name))),
+        ]),
+
+        clickable: (scope, name) => firstOf([
+            ...named(() => queryAll(scope, CLICKABLE), name),
+            () => byText(scope, (text) => same(text, name)),
+            () => queryAll(scope, name),
+            () => queryAll(scope, CLICKABLE).filter((el) => nameOfButton(el).some((text) => within(text, name))),
+            () => byText(scope, (text) => within(text, name)),
+        ]),
+
+        // Design systems hide the real input and draw their own, so a hidden field still counts.
+        field: (scope, name, kinds = FIELDS) => {
+            const fields = () => queryAll(scope, kinds);
+            const ways = [
+                () => fields().filter((el) => labelsOf(el).some((label) => same(label, name))),
+                () => fields().filter((el) => idsOf(el).some((id) => same(id, name))),
+                () => queryAll(scope, name).filter((el) => el.matches(kinds)),
+                () => fields().filter((el) => labelsOf(el).some((label) => within(label, name))),
+            ];
+
+            return firstOf(ways) ?? firstOf(ways, () => true);
+        },
+    };
+
+    const find = (kind, name, kinds) => {
+        const scope = root();
+
+        if (!scope) {
+            return null;
+        }
+
+        if (name.startsWith('@')) {
+            const found = queryAll(scope, css(name));
+
+            return found.find(isVisible) ?? (kind === 'field' ? found[0] : null) ?? null;
+        }
+
+        return finders[kind](scope, name, kinds);
+    };
+
+    // The driver acts on elements by number. An absolute path gets one for any element.
+    const handleOf = (el) => {
+        let path = '';
+
+        for (let node = el; node instanceof Element; node = node.parentElement) {
+            let index = 1;
+
+            for (let sibling = node.previousElementSibling; sibling; sibling = sibling.previousElementSibling) {
+                index++;
+            }
+
+            path = `/*[${index}]${path}`;
+        }
+
+        return `handle=${driver.locate('xpath', path)[0]}`;
+    };
+
+    // Resolves with the first thing check() returns, looking again whenever the page changes.
+    const until = (check) => new Promise((resolve) => {
+        const first = check();
+
+        if (first) {
+            return resolve(first);
+        }
+
+        const finish = (value) => {
+            observer.disconnect();
+            clearInterval(tick);
+            resolve(value);
+        };
+
+        const look = () => {
+            const value = check();
+
+            if (value) {
+                finish(value);
+            } else if (performance.now() >= deadline) {
+                finish(null);
+            }
+        };
+
+        const observer = new MutationObserver(look);
+        const tick = setInterval(look, 16);
+
+        observer.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
+    });
+
+    const uniq = (items) => [...new Set(items.map(tidy).filter(Boolean))].slice(0, 12);
+
+    // What was there instead, so a failed step shows what to write.
+    const seenOf = {
+        button: () => uniq(queryAll(root() ?? document, BUTTONS).filter(isVisible).map((el) => nameOfButton(el)[0])),
+        clickable: () => uniq(queryAll(root() ?? document, CLICKABLE).filter(isVisible).map((el) => nameOfButton(el)[0])),
+        field: (kinds = FIELDS) => uniq(queryAll(root() ?? document, kinds).map((el) => labelsOf(el)[0] ?? idsOf(el)[0])),
+    };
+
+    const ok = (value = null) => ({ ok: true, value });
+    const failed = (message, seen = null) => ({ ok: false, message, seen });
+
+    const describe = (el) => {
+        const name = tidy(nameOfButton(el)[0]).slice(0, 40);
+
+        return `<${el.tagName.toLowerCase()}${el.id ? ` id="${el.id}"` : ''}>${name ? ` ${quote(name)}` : ''}`;
+    };
+
+    // Why an element that's there can't be used.
+    const blockedBy = (el) => {
+        if (el.disabled || el.getAttribute('aria-disabled') === 'true') return "it's disabled";
+        if (el.readOnly) return "it's read-only";
+        if (!isVisible(el)) return "it's hidden";
+
+        const rect = el.getBoundingClientRect();
+        const top = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+
+        return top && top !== el && !el.contains(top) ? `${describe(top)} is covering it` : 'it never stopped moving';
+    };
+
+    const missingScope = () => failed(`${quote(scopes.join(' '))} isn't on the page`);
+
+    const missing = (what, name, seen) => root() ? failed(`there's no ${what} ${quote(name)}`, seen) : missingScope();
+
+    // Waits for an element that can be clicked. One that's swapped for a new copy while it's being
+    // checked, as a page rendering again does, is looked up again.
+    const clickable = async (lookup, what, name, seen) => {
+        let el = null;
+
+        while (performance.now() < deadline) {
+            el = await until(lookup);
+
+            if (!el) {
+                break;
+            }
+
+            const handle = handleOf(el);
+
+            try {
+                await driver.point(handle, Math.min(250, Math.max(deadline - performance.now(), 1)));
+
+                return ok(handle);
+            } catch {
+                // Still moving, covered or disabled: look again until time runs out.
+            }
+        }
+
+        return el ? failed(`the ${what} ${quote(name)} can't be clicked: ${blockedBy(el)}`) : missing(what, name, seen());
+    };
+
+    const isOn = (el) => el instanceof HTMLInputElement ? el.checked : el.getAttribute('aria-checked') === 'true';
+
+    const editable = (el) => !el.disabled && !el.readOnly && isVisible(el);
+
+    const textOf = (el) => tidy(el.innerText ?? el.textContent);
+
+    // The text as the template has it, for a page that shows it in capitals with CSS.
+    const sourceOf = (el) => {
+        const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, (node) => node.parentElement?.checkVisibility({ visibilityProperty: true })
+            && !['SCRIPT', 'STYLE', 'NOSCRIPT'].includes(node.parentElement.tagName) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT);
+        let text = '';
+
+        while (walker.nextNode()) {
+            text += walker.currentNode.data;
+        }
+
+        return tidy(text);
+    };
+
+    const sees = (el, text) => textOf(el).includes(tidy(text)) || sourceOf(el).includes(tidy(text));
+
+    const excerpt = (el) => {
+        const text = el ? textOf(el) : '';
+
+        return text === '' ? '(nothing)' : text.length > 400 ? `${text.slice(0, 400)}…` : text;
+    };
+
+    const body = () => scopes.length > 0 ? root() : document.body;
+    const visibleAll = (selector) => queryAll(root() ?? document.createDocumentFragment(), css(selector)).filter(isVisible);
+
+    // An assertion waits until what it says is true. `wrong` says what isn't, or null once it is.
+    const holds = async (wrong) => await until(() => wrong() === null) ? ok() : failed(wrong() ?? 'it changed while it was being checked');
+
+    const fieldHolds = async (name, kinds, wrong) => {
+        const result = await until(() => {
+            const el = find('field', name, kinds);
+
+            return el && wrong(el) === null;
+        });
+
+        if (result) {
+            return ok();
+        }
+
+        const el = find('field', name, kinds);
+
+        return el ? failed(wrong(el) ?? 'it changed while it was being checked') : missing('field', name, seenOf.field(kinds));
+    };
+
+    const valueOf = (el) => el instanceof HTMLSelectElement || 'value' in el ? el.value : tidy(el.textContent);
+
+    const actions = {
+        press: (name) => clickable(() => find('button', name), 'button', name, seenOf.button),
+
+        click: (name) => clickable(() => find('clickable', name), 'link or button', name, seenOf.clickable),
+
+        // Says what to type into, or that the value is already in.
+        async fill(name, value) {
+            const wrongStep = (el) => {
+                if (el.matches(TOGGLES)) return `${quote(name)} is a ${el.getAttribute('role') ?? el.type}, which is checked rather than filled`;
+                if (el instanceof HTMLSelectElement) return `${quote(name)} is a list, so choose an option with select instead`;
+                if (el.type === 'file') return `${quote(name)} takes a file, so use attach instead`;
+
+                return null;
+            };
+
+            const el = await until(() => {
+                const el = find('field', name);
+
+                return el && (wrongStep(el) || editable(el)) && el;
+            });
+
+            if (!el) {
+                const there = find('field', name);
+
+                return there ? failed(`the field ${quote(name)} can't be filled: ${blockedBy(there)}`) : missing('field', name, seenOf.field());
+            }
+
+            if (wrongStep(el)) {
+                return failed(wrongStep(el));
+            }
+
+            const handle = handleOf(el);
+
+            if (PICKERS.includes(el.type)) {
+                await driver.setValue(handle, value, 0);
+
+                return valueOf(el) === value ? ok(null) : failed(`${quote(value)} isn't a ${el.type} that ${quote(name)} accepts`);
+            }
+
+            return ok(handle);
+        },
+
+        // The thing to click to turn a checkbox, radio or switch on or off, or null if it already is.
+        async toggle(name, on) {
+            const el = await until(() => find('field', name, TOGGLES));
+
+            if (!el) {
+                return missing('checkbox, radio or switch', name, seenOf.field(TOGGLES));
+            }
+
+            if (isOn(el) === on) {
+                return ok(null);
+            }
+
+            return clickable(() => {
+                const el = find('field', name, TOGGLES);
+                const rect = el?.getBoundingClientRect();
+
+                // A field too small to see has a label that does its clicking.
+                return !el ? null : isVisible(el) && rect.width > 2 ? el : [...(el.labels ?? [])].find(isVisible) ?? null;
+            }, 'checkbox, radio or switch', name, () => seenOf.field(TOGGLES));
+        },
+
+        // Chooses from a native select here, or says what to click to open one that's made of divs.
+        async select(name, option) {
+            const el = await until(() => {
+                const el = find('field', name, 'select, [role=combobox], [aria-haspopup=listbox]');
+
+                return el && (!(el instanceof HTMLSelectElement) || [...el.options].some((o) => same(o.text, option) || o.value === option)) && !el.disabled && el;
+            });
+
+            if (!el) {
+                const there = find('field', name, 'select, [role=combobox], [aria-haspopup=listbox]');
+
+                if (there?.disabled) return failed(`the list ${quote(name)} can't be changed: it's disabled`);
+
+                return there
+                    ? failed(`the list ${quote(name)} has no option ${quote(option)}`, uniq([...there.options].map((o) => o.text)))
+                    : missing('list', name, seenOf.field('select, [role=combobox], [aria-haspopup=listbox]'));
+            }
+
+            if (!(el instanceof HTMLSelectElement)) {
+                return clickable(() => find('field', name, '[role=combobox], [aria-haspopup=listbox]'), 'list', name, () => []);
+            }
+
+            const choice = [...el.options].find((o) => same(o.text, option)) ?? [...el.options].find((o) => o.value === option);
+
+            if (el.multiple) {
+                choice.selected = true;
+            } else {
+                el.value = choice.value;
+            }
+
+            el.dispatchEvent(new Event('input', { bubbles: true }));
+            el.dispatchEvent(new Event('change', { bubbles: true }));
+
+            return ok(null);
+        },
+
+        option: (option) => {
+            const options = () => queryAll(document, '[role=option]').filter(isVisible);
+
+            return clickable(
+                () => options().find((el) => same(el.innerText, option)) ?? null,
+                'option',
+                option,
+                () => uniq(options().map((el) => el.innerText)),
+            );
+        },
+
+        async file(name) {
+            const el = await until(() => find('field', name, 'input[type=file]'));
+
+            return el ? ok(handleOf(el)) : missing('file field', name, seenOf.field('input[type=file]'));
+        },
+
+        async element(name) {
+            const el = await until(() => find('field', name) ?? find('clickable', name));
+
+            return el ? ok(handleOf(el)) : missing('element', name, seenOf.field());
+        },
+
+        async scope() {
+            return await until(root) ? ok() : missingScope();
+        },
+
+        see: (text) => holds(() => {
+            const el = body();
+
+            return el && sees(el, text) ? null : `the page doesn't say ${quote(text)}\n\nIt says: ${excerpt(el)}`;
+        }),
+
+        dontSee: (text) => holds(() => {
+            const el = body();
+
+            return el && sees(el, text) ? `the page says ${quote(text)}\n\nIt says: ${excerpt(el)}` : null;
+        }),
+
+        seeIn: (selector, text) => holds(() => {
+            const found = visibleAll(selector);
+
+            if (found.length === 0) return `${quote(selector)} isn't on the page`;
+
+            return found.some((el) => sees(el, text)) ? null : `${quote(selector)} doesn't say ${quote(text)}\n\nIt says: ${excerpt(found[0])}`;
+        }),
+
+        pathIs: (path) => holds(() => {
+            const actual = path.includes('?') ? location.pathname + location.search : location.pathname;
+            const pattern = new RegExp(`^${path.split('*').map((part) => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*')}$`);
+
+            return pattern.test(actual) ? null : `the page is ${quote(actual)}, not ${quote(path)}`;
+        }),
+
+        title: (title) => holds(() => tidy(document.title) === tidy(title) ? null : `the title is ${quote(document.title)}, not ${quote(title)}`),
+
+        visible: (selector) => holds(() => {
+            if (!isSelector(css(selector))) return `${quote(selector)} isn't a CSS selector`;
+
+            return visibleAll(selector).length > 0 ? null : `${quote(selector)} isn't on the page`;
+        }),
+
+        missing: (selector) => holds(() => {
+            if (!isSelector(css(selector))) return `${quote(selector)} isn't a CSS selector`;
+
+            return visibleAll(selector).length === 0 ? null : `${quote(selector)} is on the page`;
+        }),
+
+        count: (selector, count) => holds(() => {
+            if (!isSelector(css(selector))) return `${quote(selector)} isn't a CSS selector`;
+
+            const found = visibleAll(selector).length;
+
+            return found === count ? null : `there are ${found} of ${quote(selector)} on the page, not ${count}`;
+        }),
+
+        value: (name, value) => fieldHolds(name, undefined, (el) => valueOf(el) === value
+            || (el instanceof HTMLSelectElement && [...el.selectedOptions].some((o) => same(o.text, value)))
+            ? null : `the field ${quote(name)} has ${quote(valueOf(el))}, not ${quote(value)}`),
+
+        checked: (name, on) => fieldHolds(name, TOGGLES, (el) => isOn(el) === on ? null : `${quote(name)} is ${on ? 'not checked' : 'checked'}`),
+
+        enabled: (name, on) => holds(() => {
+            const el = find('field', name) ?? find('clickable', name);
+
+            if (!el) return `there's no field or button ${quote(name)}`;
+
+            const enabled = !el.matches(':disabled') && el.getAttribute('aria-disabled') !== 'true';
+
+            return enabled === on ? null : `${quote(name)} is ${on ? 'disabled' : 'enabled'}`;
+        }),
+
+        async text(selector) {
+            const el = await until(() => visibleAll(selector)[0]);
+
+            return el ? ok(textOf(el)) : failed(`${quote(selector)} isn't on the page`);
+        },
+    };
+
+    return actions[action](...args);
+})

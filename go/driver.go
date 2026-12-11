@@ -90,13 +90,11 @@ var startDriver = sync.OnceValues(func() (string, error) {
 		return "", fmt.Errorf("BROWSER_DRIVER_BINARY is %s, but this package needs driverd/%s", version, driverVersion)
 	}
 
-	// Keep a reference to the pipe, so it isn't closed by the garbage collector mid-run.
-	driverStdin = stdin
+	// Waiting holds on to the driver's stdin, which the garbage collector would close otherwise.
+	go command.Wait()
 
 	return address, nil
 })
-
-var driverStdin io.Closer
 
 // headed reports whether to show the browser's window, as HEADED=1 asks.
 func headed() bool {

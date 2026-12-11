@@ -19,7 +19,7 @@ use crate::server::{Extend, Server};
 const TIMEOUT: Duration = Duration::from_secs(5);
 
 /// The script that finds things and checks them, the same one the Go package uses.
-const RUNTIME: &str = include_str!("../runtime/page.js");
+const RUNTIME: &str = include_str!("page.js");
 
 /// Errors that mean the page went away, rather than that something failed.
 const NAVIGATED: [&str; 4] = [
@@ -46,7 +46,13 @@ pub trait Visit {
 impl Visit for Application {
     #[track_caller]
     fn visit(&self, path: impl Into<String>) -> Steps {
-        Steps { on: On::Application(self.clone()), extend: Vec::new(), steps: Vec::new(), scopes: Vec::new() }.visit(path)
+        Steps {
+            on: On::Application(self.clone()),
+            extend: Vec::new(),
+            steps: Vec::new(),
+            scopes: Vec::new(),
+        }
+        .visit(path)
     }
 }
 
@@ -64,7 +70,10 @@ struct Tab {
 
 impl fmt::Debug for Page {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.debug_struct("Page").field("application", &self.tab.server.url).finish_non_exhaustive()
+        formatter
+            .debug_struct("Page")
+            .field("application", &self.tab.server.url)
+            .finish_non_exhaustive()
     }
 }
 
@@ -84,7 +93,10 @@ pub struct Steps {
 
 impl fmt::Debug for Steps {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.debug_list().entries(self.steps.iter().map(|step| &step.what)).finish()
+        formatter
+            .debug_list()
+            .entries(self.steps.iter().map(|step| &step.what))
+            .finish()
     }
 }
 
@@ -102,9 +114,20 @@ enum Action {
     /// A driver command that isn't about an element.
     Send(&'static str, Value),
     /// Find an element, then have the driver act on it with trusted input.
-    Act { find: &'static str, args: Value, command: &'static str, payload: Value },
-    Select { field: String, option: String },
-    Attach { field: String, files: Vec<PathBuf> },
+    Act {
+        find: &'static str,
+        args: Value,
+        command: &'static str,
+        payload: Value,
+    },
+    Select {
+        field: String,
+        option: String,
+    },
+    Attach {
+        field: String,
+        files: Vec<PathBuf>,
+    },
     /// Ask the page whether something is so.
     Ask(&'static str, Value),
     NoJavaScriptErrors,
@@ -281,7 +304,7 @@ steps! {
         { let name: &String = &name; format!("have {name:?} disabled") } => Action::Ask("enabled", json!([name, false]))
     }
     /// Assert that nothing has gone wrong in the page's JavaScript so far.
-    fn assert_no_javascript_errors() { "have no JavaScript errors".to_owned() => Action::NoJavaScriptErrors }
+    fn assert_no_javascript_errors() { "run without JavaScript errors".to_owned() => Action::NoJavaScriptErrors }
 }
 
 fn resize(width: u32, height: u32, mobile: bool) -> Action {
@@ -297,7 +320,12 @@ fn resize(width: u32, height: u32, mobile: bool) -> Action {
 impl Steps {
     #[track_caller]
     fn then(mut self, what: String, action: Action) -> Self {
-        self.steps.push(Step { what, scopes: self.scopes.clone(), location: Location::caller(), action });
+        self.steps.push(Step {
+            what,
+            scopes: self.scopes.clone(),
+            location: Location::caller(),
+            action,
+        });
         self
     }
 
@@ -311,7 +339,9 @@ impl Steps {
     /// session, so logging out doesn't end it. To test that, log in through your own form.
     pub fn acting_as<U: Authenticatable>(mut self, user: &U) -> Self {
         let user = user.clone();
-        self.extend.push(Arc::new(move |extensions| RequestUser::insert(extensions, user.clone())));
+        self.extend.push(Arc::new(move |extensions| {
+            RequestUser::insert(extensions, user.clone())
+        }));
         self
     }
 
@@ -324,7 +354,12 @@ impl Steps {
 
         self.then(
             format!("type into {field:?}"),
-            Action::Act { find: "element", args: json!([field]), command: "keys", payload: json!({ "keys": keys }) },
+            Action::Act {
+                find: "element",
+                args: json!([field]),
+                command: "keys",
+                payload: json!({ "keys": keys }),
+            },
         )
     }
 
@@ -391,11 +426,22 @@ impl Page {
         let connection = Connection::open(TIMEOUT).await?;
         let server = Server::start(application).await?;
 
-        Ok(Self { tab: Arc::new(Tab { connection: Mutex::new(connection), server, console: SyncMutex::default() }) })
+        Ok(Self {
+            tab: Arc::new(Tab {
+                connection: Mutex::new(connection),
+                server,
+                console: SyncMutex::default(),
+            }),
+        })
     }
 
     fn steps(&self) -> Steps {
-        Steps { on: On::Page(self.clone()), extend: Vec::new(), steps: Vec::new(), scopes: Vec::new() }
+        Steps {
+            on: On::Page(self.clone()),
+            extend: Vec::new(),
+            steps: Vec::new(),
+            scopes: Vec::new(),
+        }
     }
 
     /// Browse as a logged-in user from here on. See [`Steps::acting_as`].
@@ -484,12 +530,21 @@ impl Page {
             Action::Send(command, payload) => {
                 self.send(command, payload.clone()).await?;
             }
-            Action::Act { find, args, command, payload } => {
+            Action::Act {
+                find,
+                args,
+                command,
+                payload,
+            } => {
                 self.act(find, args, command, payload, &step.scopes).await?;
             }
             Action::Select { field, option } => {
-                if self.act("select", &json!([field, option]), "click", &Value::Null, &step.scopes).await? {
-                    self.act("option", &json!([option]), "click", &Value::Null, &step.scopes).await?;
+                if self
+                    .act("select", &json!([field, option]), "click", &Value::Null, &step.scopes)
+                    .await?
+                {
+                    self.act("option", &json!([option]), "click", &Value::Null, &step.scopes)
+                        .await?;
                 }
             }
             Action::Attach { field, files } => {
@@ -501,7 +556,14 @@ impl Page {
                     }
                     paths.push(path);
                 }
-                self.act("file", &json!([field]), "setFiles", &json!({ "files": paths }), &step.scopes).await?;
+                self.act(
+                    "file",
+                    &json!([field]),
+                    "setFiles",
+                    &json!({ "files": paths }),
+                    &step.scopes,
+                )
+                .await?;
             }
             Action::Ask(question, args) => {
                 self.ask(question, args, &step.scopes).await?;
@@ -518,7 +580,14 @@ impl Page {
 
     /// Find an element, then act on it. Returns whether there was anything to do: a box that's
     /// already checked isn't clicked.
-    async fn act(&self, find: &str, args: &Value, command: &str, payload: &Value, scopes: &[String]) -> Result<bool, Problem> {
+    async fn act(
+        &self,
+        find: &str,
+        args: &Value,
+        command: &str,
+        payload: &Value,
+        scopes: &[String],
+    ) -> Result<bool, Problem> {
         let mut tried = false;
 
         loop {
@@ -545,9 +614,13 @@ impl Page {
 
         loop {
             let left = deadline.saturating_duration_since(Instant::now());
-            let question = json!({ "action": action, "args": args, "scopes": scopes, "timeout": left.as_millis() as u64 });
+            let question =
+                json!({ "action": action, "args": args, "scopes": scopes, "timeout": left.as_millis() as u64 });
 
-            match self.send("evaluate", json!({ "expression": format!("({RUNTIME})({question})") })).await {
+            match self
+                .send("evaluate", json!({ "expression": format!("({RUNTIME})({question})") }))
+                .await
+            {
                 Err(error) if !left.is_zero() && NAVIGATED.iter().any(|sign| error.contains(sign)) => {
                     tokio::time::sleep(Duration::from_millis(5)).await;
                 }
@@ -605,8 +678,14 @@ impl Page {
         }
 
         report.push('\n');
-        if let Ok(Value::String(url)) = self.send("url", Value::Null).await {
-            let _ = writeln!(report, "Page:         {}", url.strip_prefix(&self.tab.server.url).unwrap_or(&url));
+        if let Ok(Value::String(url)) = self.send("url", Value::Null).await
+            && !url.is_empty()
+        {
+            let _ = writeln!(
+                report,
+                "Page:         {}",
+                url.strip_prefix(&self.tab.server.url).unwrap_or(&url)
+            );
         }
         for error in self.tab.server.errors() {
             let _ = writeln!(report, "Server error: {error}");
@@ -616,7 +695,9 @@ impl Page {
         }
         // Chrome can't take a picture behind a dialog: it would wait for someone to answer it.
         let path = screenshot_path();
-        if self.send("dialog", Value::Null).await == Ok(Value::Null) && self.send("screenshot", json!({ "path": path })).await.is_ok() {
+        if self.send("dialog", Value::Null).await == Ok(Value::Null)
+            && self.send("screenshot", json!({ "path": path })).await.is_ok()
+        {
             let _ = writeln!(report, "Screenshot:   {}", path.display());
         }
 
@@ -638,7 +719,13 @@ fn screenshot_path() -> PathBuf {
         .name()
         .unwrap_or("test")
         .chars()
-        .map(|character| if character.is_alphanumeric() || character == '_' { character } else { '-' })
+        .map(|character| {
+            if character.is_alphanumeric() || character == '_' {
+                character
+            } else {
+                '-'
+            }
+        })
         .collect();
 
     directory.join(format!("{name}.png"))

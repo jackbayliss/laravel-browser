@@ -1,8 +1,6 @@
-module github.com/jackbayliss/laravel-browser
+module github.com/jackbayliss/laravel-browser/go
 
 go 1.27
-
-ignore ./target
 
 require go.laravel.com v0.3.0
 
