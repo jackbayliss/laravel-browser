@@ -1,0 +1,365 @@
+package browser_test
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+	"time"
+
+	browser "github.com/jackbayliss/laravel-browser"
+	"go.laravel.com/db"
+)
+
+func TestAGuestSignsUp(t *testing.T) {
+	t.Parallel()
+	client := newClient(t)
+
+	browser.Visit(t, client, "/register").
+		Fill("Name", "Taylor Otwell").
+		Fill("Email", "taylor@laravel.com").
+		Fill("Password", "secret").
+		Press("Sign up").
+		AssertPathIs("/dashboard").
+		AssertTitle("Dashboard").
+		AssertSee("Hello, Taylor Otwell").
+		Press("Log out").
+		AssertPathIs("/").
+		Visit("/dashboard").
+		AssertPathIs("/register")
+
+	// What the browser did is in the test's own database transaction.
+	if count, err := db.Table("users").Where("email", "=", "taylor@laravel.com").Count(client.Context()); err != nil || count != 1 {
+		t.Errorf("there are %d users (%v), want 1", count, err)
+	}
+}
+
+func TestAFormComesBackWithItsErrors(t *testing.T) {
+	t.Parallel()
+
+	browser.Visit(t, newClient(t), "/register").
+		Press("Sign up").
+		AssertPathIs("/register").
+		AssertSeeIn("[role=alert]", "The name field is required.")
+}
+
+func TestTheBrowserIsLoggedInAsTheClientsUser(t *testing.T) {
+	t.Parallel()
+	client := newClient(t)
+	taylor := User{ID: 1, Name: "Taylor"}
+
+	browser.Visit(t, client.ActingAs(&taylor), "/dashboard").AssertSee("Hello, Taylor")
+	browser.Visit(t, client.NewBrowser(), "/dashboard").AssertPathIs("/register")
+	browser.Visit(t, client.WithHeader("X-Team", "Laravel"), "/ip").AssertSee("Laravel")
+}
+
+func TestTwoBrowsersDontShareASession(t *testing.T) {
+	t.Parallel()
+	client := newClient(t)
+
+	signUp := func(page *browser.Page, name string) {
+		page.Fill("Name", name).Fill("Email", name+"@laravel.com").Fill("Password", "secret").Press("Sign up")
+	}
+	laptop := browser.Visit(t, client, "/register")
+	phone := browser.Visit(t, client.NewBrowser(), "/register")
+	signUp(laptop, "Taylor")
+	signUp(phone, "Abigail")
+
+	laptop.Refresh().AssertSee("Hello, Taylor")
+	phone.Refresh().AssertSee("Hello, Abigail")
+}
+
+func TestAPageDrawnByJavaScript(t *testing.T) {
+	t.Parallel()
+	client := newClient(t)
+	if err := db.Table("notes").Insert(client.Context(), db.Values{"body": "From the test"}); err != nil {
+		t.Fatal(err)
+	}
+
+	browser.Visit(t, client, "/pages/app").
+		AssertSee("From the test").
+		AssertCount("li", 1).
+		Fill("Note", "From the browser").
+		Press("Add note").
+		AssertSeeIn("ul", "From the browser").
+		AssertCount("li", 2).
+		Click("About").
+		AssertPathIs("/pages/app/about").
+		AssertSee("About this app").
+		Back().
+		AssertSee("From the browser").
+		Forward().
+		AssertSee("About this app").
+		AssertNoJavaScriptErrors()
+}
+
+func TestFillingFields(t *testing.T) {
+	t.Parallel()
+
+	page := browser.Visit(t, newClient(t), "/pages/fields").
+		AssertValue("Email address", "old@example.com").
+		Fill("Email address", "new@example.com"). // by a label with a "*" after it
+		AssertValue("email", "new@example.com").  // by id
+		Fill("Password", "one").                  // not "Confirm password"
+		Fill("Confirm password", "two").
+		AssertValue("password", "one").
+		AssertValue("password_confirmation", "two").
+		Fill("Search posts…", "laravel"). // by placeholder
+		AssertValue("Search", "laravel"). // by aria-label
+		Fill("nickname", "tay").          // by name
+		Fill("[name=nickname]", "otwell") // by CSS selector
+	page.AssertValue("nickname", "otwell").
+		Fill("Bio", "Line one\nLine two").
+		AssertValue("Bio", "Line one\nLine two").
+		Fill("Born on", "1986-06-01").
+		AssertValue("Born on", "1986-06-01").
+		Fill("Alarm", "07:30").
+		AssertValue("Alarm", "07:30").
+		Fill("Volume", "8").
+		AssertValue("Volume", "8").
+		Fill("Age", "38").
+		AssertValue("Age", "38").
+		Fill("Notes", "Final").
+		AssertValue("Notes", "Final").
+		Fill("Email address", "").
+		AssertValue("Email address", "").
+		Keys("nickname", "!", "{enter}").
+		AssertValue("nickname", "otwell!")
+
+	// The page's own listeners heard all of it, as a framework's would.
+	for _, event := range []string{"input user_email new@example.com", "input born 1986-06-01", "change volume 8", "input notes Final"} {
+		page.AssertSeeIn("#events", event)
+	}
+}
+
+func TestCheckingAndChoosing(t *testing.T) {
+	t.Parallel()
+
+	page := browser.Visit(t, newClient(t), "/pages/fields").
+		AssertNotChecked("I agree to the terms").
+		Check("I agree to the terms").
+		Check("I agree to the terms"). // already checked, so it stays checked
+		AssertChecked("I agree to the terms").
+		Check("Remember me"). // a hidden input with a drawn box
+		AssertChecked("Remember me").
+		AssertChecked("Send me updates").
+		Uncheck("Send me updates").
+		AssertNotChecked("Send me updates").
+		Check("Large").
+		AssertChecked("Large").
+		Check("Small").
+		AssertNotChecked("Large").
+		Check("Notifications"). // a button that acts as a switch
+		AssertChecked("Notifications").
+		Select("Country", "Denmark").
+		AssertValue("Country", "Denmark").
+		AssertValue("Country", "dk").
+		Select("country", "uk").
+		AssertValue("Country", "United Kingdom").
+		Select("Skills", "Go").
+		Select("Skills", "Rust").
+		Select("Plan", "Pro"). // a list made of divs, which opens late
+		AssertSeeIn("#plan", "Pro").
+		AssertSeeIn("#events", "change terms on=true")
+
+	if skills := page.Script("[...document.querySelector('[name=skills]').selectedOptions].map((o) => o.text).join()"); skills != "Go,Rust" {
+		t.Errorf("the skills are %v", skills)
+	}
+}
+
+func TestAttachingFiles(t *testing.T) {
+	t.Parallel()
+
+	browser.Visit(t, newClient(t), "/pages/fields").
+		Attach("Avatar", "go.mod"). // a hidden input, as upload buttons have
+		AssertSeeIn("#events", "change avatar go.mod")
+}
+
+func TestPressingAndClicking(t *testing.T) {
+	t.Parallel()
+
+	page := browser.Visit(t, newClient(t), "/pages/clicks")
+	for _, step := range []struct {
+		what string
+		do   func()
+		said string
+	}{
+		{"a button whose name a link shares", func() { page.Press("Log in") }, "form login"},
+		{"an exact name before a longer one", func() { page.Press("Save") }, "saved"},
+		{"part of a name", func() { page.Press("as draft") }, "draft"},
+		{"a submit input", func() { page.Press("Send it") }, "sent"},
+		{"a name shown in capitals", func() { page.Press("Sign up") }, "shouted"},
+		{"a name for screen readers", func() { page.Press("Close") }, "closed"},
+		{"an icon's title", func() { page.Press("Find") }, "searched"},
+		{"a test marker", func() { page.Press("@archive") }, "archived"},
+		{"something that isn't a button", func() { page.Click("A row you can click") }, "row"},
+		{"a CSS selector", func() { page.Click("#post-2 button") }, "deleted 2"},
+		{"one part of the page", func() { page.Within("#post-2", func(post *browser.Page) { post.Press("Delete") }) }, "deleted 2"},
+		{"the first of several", func() { page.Press("Delete") }, "deleted 1"},
+		{"one that's below the fold", func() { page.Press("Far below") }, "far"},
+		{"one that shows up late", func() { page.Press("Wait for it").Press("Better late") }, "late"},
+		{"one that's covered for a while", func() { page.Press("Uncover").Press("Covered") }, "covered"},
+		{"one that's moving", func() { page.Press("Slide").Press("Catch me") }, "caught"},
+		{"one that keeps being replaced", func() { page.Press("Churn").Press("Fresh") }, "churned"},
+	} {
+		t.Log(step.what)
+		page.Script("say('')")
+		step.do()
+		page.AssertSeeIn("#said", step.said)
+	}
+
+	page.AssertSee("All posts"). // in capitals on the page
+					AssertDontSee("Secret").
+					Press("Dismiss").
+					AssertDontSee("Going away").
+					Click("Log in").
+					AssertPathIs("/pages/second?from=nav").
+					AssertPathIs("/pages/*").
+					AssertVisible("h1").
+					AssertMissing("form").
+					Back().
+					AssertPathIs("/pages/clicks")
+}
+
+func TestDialogs(t *testing.T) {
+	t.Parallel()
+
+	browser.Visit(t, newClient(t), "/pages/clicks").
+		Press("Warn").AcceptDialog().
+		Press("Ask").AcceptDialog().AssertSeeIn("#said", "yes").
+		Press("Ask").DismissDialog().AssertSeeIn("#said", "no").
+		Press("Greet").AcceptDialog("Taylor").AssertSeeIn("#said", "hello Taylor")
+}
+
+func TestDevicesAndDarkMode(t *testing.T) {
+	t.Parallel()
+
+	page := browser.Visit(t, newClient(t), "/pages/second").AssertSee("light").InDarkMode().Refresh().AssertSee("dark").OnMobile()
+	if width := page.Script("innerWidth"); width != 390.0 {
+		t.Errorf("a phone is %v wide", width)
+	}
+	if width := page.Resize(800, 600).Script("innerWidth"); width != 800.0 {
+		t.Errorf("the page is %v wide", width)
+	}
+
+	// The page is wiped before another test gets it.
+	browser.Visit(t, newClient(t), "/pages/second").AssertSee("light")
+}
+
+func TestAScreenshotIsSaved(t *testing.T) {
+	t.Parallel()
+
+	path := filepath.Join(t.TempDir(), "shots", "home.png")
+	browser.Visit(t, newClient(t), "/").Screenshot(path)
+	if picture, err := os.ReadFile(path); err != nil || !strings.HasPrefix(string(picture), "\x89PNG") {
+		t.Errorf("the screenshot isn't a PNG: %v", err)
+	}
+}
+
+// A recorder stands in for the test, to see what a failing step reports.
+type recorder struct {
+	testing.TB
+	failure string
+}
+
+func (r *recorder) Name() string { return r.TB.Name() }
+func (r *recorder) Helper()      {}
+func (r *recorder) Fatal(args ...any) {
+	r.failure = fmt.Sprint(args...)
+	runtime.Goexit()
+}
+func (r *recorder) Fatalf(format string, args ...any) { r.Fatal(fmt.Sprintf(format, args...)) }
+
+// failureOf runs steps that should stop the test, and returns what they reported.
+func failureOf(t *testing.T, path string, steps func(page *browser.Page)) string {
+	t.Helper()
+
+	r := &recorder{TB: t}
+	client := newClient(t)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		steps(browser.Visit(r, client, path))
+	}()
+	<-done
+	if r.failure == "" {
+		t.Fatal("the steps passed, but they should have failed")
+	}
+
+	return r.failure
+}
+
+// Every step fails when it should. A step that can't fail proves nothing.
+func TestFailuresSayWhatToDo(t *testing.T) {
+	for name, test := range map[string]struct {
+		path  string
+		steps func(page *browser.Page)
+		want  []string
+	}{
+		"press":            {"/register", func(p *browser.Page) { p.Press("Register") }, []string{`couldn't press "Register": there's no button "Register"`, `The page has: "Sign up"`, "/register", "Screenshot:"}},
+		"press a link":     {"/pages/second", func(p *browser.Page) { p.Press("Back to clicks") }, []string{`there's no button`, "There are none on the page."}},
+		"press disabled":   {"/pages/fields", func(p *browser.Page) { p.Press("Publish") }, []string{`can't be clicked: it's disabled`}},
+		"press covered":    {"/pages/clicks", func(p *browser.Page) { p.Press("Covered") }, []string{`can't be clicked: <div id="overlay"> is covering it`}},
+		"press hidden":     {"/pages/clicks", func(p *browser.Page) { p.Press("Secret") }, []string{`there's no button "Secret"`}},
+		"click":            {"/pages/second", func(p *browser.Page) { p.Click("Nowhere") }, []string{`there's no link or button "Nowhere"`, `"Back to clicks"`}},
+		"fill":             {"/register", func(p *browser.Page) { p.Fill("Phone", "1") }, []string{`couldn't fill "Phone": there's no field "Phone"`, `The page has: "Name", "Email", "Password"`}},
+		"fill disabled":    {"/pages/fields", func(p *browser.Page) { p.Fill("Locked", "1") }, []string{`can't be filled: it's disabled`}},
+		"fill read-only":   {"/pages/fields", func(p *browser.Page) { p.Fill("Read only", "1") }, []string{`can't be filled: it's read-only`}},
+		"fill a checkbox":  {"/pages/fields", func(p *browser.Page) { p.Fill("I agree to the terms", "1") }, []string{`which is checked rather than filled`}},
+		"fill a list":      {"/pages/fields", func(p *browser.Page) { p.Fill("Country", "Denmark") }, []string{`choose an option with select instead`}},
+		"fill a file":      {"/pages/fields", func(p *browser.Page) { p.Fill("Avatar", "x") }, []string{"use attach instead"}},
+		"fill a bad date":  {"/pages/fields", func(p *browser.Page) { p.Fill("Born on", "June") }, []string{`"June" isn't a date`}},
+		"check":            {"/pages/fields", func(p *browser.Page) { p.Check("Nothing") }, []string{`there's no checkbox, radio or switch "Nothing"`, `"I agree to the terms"`}},
+		"select":           {"/pages/fields", func(p *browser.Page) { p.Select("Country", "Narnia") }, []string{`has no option "Narnia"`, `"Denmark"`}},
+		"select in divs":   {"/pages/fields", func(p *browser.Page) { p.Select("Plan", "Gold") }, []string{`there's no option "Gold"`, `"Pro Max"`}},
+		"attach":           {"/pages/fields", func(p *browser.Page) { p.Attach("Avatar", "missing.png") }, []string{"missing.png"}},
+		"within":           {"/pages/clicks", func(p *browser.Page) { p.Within("#post-9", func(*browser.Page) {}) }, []string{`"#post-9" isn't on the page`}},
+		"see":              {"/", func(p *browser.Page) { p.AssertSee("Goodbye") }, []string{`the page doesn't say "Goodbye"`, "It says: Welcome"}},
+		"see hidden":       {"/pages/clicks", func(p *browser.Page) { p.AssertSee("Secret") }, []string{`the page doesn't say "Secret"`}},
+		"see elsewhere":    {"/pages/clicks", func(p *browser.Page) { p.Within("#post-1", func(p *browser.Page) { p.AssertSee("Second post") }) }, []string{`It says: First post Delete`}},
+		"don't see":        {"/", func(p *browser.Page) { p.AssertDontSee("Welcome") }, []string{`the page says "Welcome"`}},
+		"see in":           {"/", func(p *browser.Page) { p.AssertSeeIn("h1", "Bye") }, []string{`"h1" doesn't say "Bye"`}},
+		"path":             {"/", func(p *browser.Page) { p.AssertPathIs("/home") }, []string{`the page is "/", not "/home"`}},
+		"title":            {"/", func(p *browser.Page) { p.AssertTitle("Away") }, []string{`the title is "Home", not "Away"`}},
+		"visible":          {"/", func(p *browser.Page) { p.AssertVisible("h2") }, []string{`"h2" isn't on the page`}},
+		"missing":          {"/", func(p *browser.Page) { p.AssertMissing("h1") }, []string{`"h1" is on the page`}},
+		"a bad selector":   {"/", func(p *browser.Page) { p.AssertMissing("h1[") }, []string{`"h1[" isn't a CSS selector`}},
+		"count":            {"/pages/clicks", func(p *browser.Page) { p.AssertCount(".card", 3) }, []string{`there are 2 of ".card" on the page, not 3`}},
+		"value":            {"/pages/fields", func(p *browser.Page) { p.AssertValue("Locked", "yes") }, []string{`has "no", not "yes"`}},
+		"checked":          {"/pages/fields", func(p *browser.Page) { p.AssertChecked("I agree to the terms") }, []string{`is not checked`}},
+		"not checked":      {"/pages/fields", func(p *browser.Page) { p.AssertNotChecked("Send me updates") }, []string{`is checked`}},
+		"enabled":          {"/pages/fields", func(p *browser.Page) { p.AssertEnabled("Publish") }, []string{`"Publish" is disabled`}},
+		"disabled":         {"/pages/fields", func(p *browser.Page) { p.AssertDisabled("Save") }, []string{`"Save" is enabled`}},
+		"a server error":   {"/broken", func(p *browser.Page) { p.AssertSee("Printed") }, []string{"Server error: GET /broken: the printer is on fire"}},
+		"JavaScript":       {"/pages/clicks", func(p *browser.Page) { p.Press("Break").AssertNoJavaScriptErrors() }, []string{"nothing is not defined"}},
+		"an open dialog":   {"/pages/clicks", func(p *browser.Page) { p.Press("Ask").AssertSee("All") }, []string{`the page is showing the confirm "Sure?"`, "AcceptDialog"}},
+		"a missing script": {"/", func(p *browser.Page) { p.Script("nope()") }, []string{"nope is not defined"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			failure := failureOf(t, test.path, test.steps)
+			for _, want := range test.want {
+				if !strings.Contains(failure, want) {
+					t.Errorf("the failure doesn't say %q:\n%s", want, failure)
+				}
+			}
+		})
+	}
+}
+
+func TestStepsDontWaitLongerThanTheyNeed(t *testing.T) {
+	page := browser.Visit(t, newClient(t), "/pages/clicks")
+
+	started := time.Now()
+	for range 50 {
+		page.Press("Save").AssertSeeIn("#said", "saved")
+	}
+	if each := time.Since(started) / 50; each > 60*time.Millisecond {
+		t.Errorf("a press and an assertion took %s", each)
+	} else {
+		t.Logf("a press and an assertion took %s", each)
+	}
+}

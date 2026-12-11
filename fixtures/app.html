@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<!-- A page that's empty until its JavaScript runs, and moves between screens without loading, as an Inertia page does. -->
+<html lang="en">
+<head><meta charset="utf-8"><title>App</title></head>
+<body>
+    <div id="app"></div>
+    <script>
+        const app = document.querySelector('#app');
+        const screens = {
+            '/pages/app': () => `<h1>Notes</h1><ul></ul><form><label>Note <input name="note"></label><button>Add note</button></form><a href="/pages/app/about">About</a>`,
+            '/pages/app/about': () => `<h1>About this app</h1><a href="/pages/app">Notes</a>`,
+        };
+        const load = async () => {
+            const notes = await (await fetch('/api/notes')).json();
+            const list = document.querySelector('ul');
+            if (list) list.innerHTML = notes.map((note) => `<li>${note}</li>`).join('');
+        };
+        const show = () => setTimeout(() => {
+            app.innerHTML = screens[location.pathname]();
+            if (location.pathname === '/pages/app') load();
+        }, 150);
+
+        addEventListener('popstate', show);
+        document.addEventListener('click', (event) => {
+            if (event.target.matches('a')) {
+                event.preventDefault();
+                history.pushState({}, '', event.target.href);
+                show();
+            }
+        });
+        document.addEventListener('submit', async (event) => {
+            event.preventDefault();
+            const note = new FormData(event.target).get('note');
+            await fetch('/api/notes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ note }) });
+            event.target.reset();
+            load();
+        });
+        show();
+    </script>
+</body>
+</html>

@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>Clicks</title>
+    <style>
+        .upper { text-transform: uppercase; }
+        .card { border: 1px solid; margin: 8px 0; padding: 8px; }
+        .tall { height: 1600px; }
+        #cover { position: relative; width: 200px; height: 40px; }
+        #cover div { position: absolute; inset: 0; background: rgba(0, 0, 0, .2); }
+        #slide { transition: transform .4s; }
+    </style>
+</head>
+<body>
+    <nav><a href="/pages/second?from=nav">Log in</a> <a href="/pages/second">Second page</a> <a href="#top">Jump</a></nav>
+    <h1 class="upper">All posts</h1>
+
+    <button onclick="say('form login')">Log in</button>
+    <button onclick="say('draft')">Save as draft</button>
+    <button onclick="say('saved')">Save</button>
+    <input type="submit" value="Send it" onclick="say('sent')">
+    <button class="upper" onclick="say('shouted')">Sign up</button>
+    <button aria-label="Close" onclick="say('closed')">&times;</button>
+    <button onclick="say('searched')"><svg width="16" height="16"><title>Find</title><rect width="16" height="16"/></svg></button>
+    <button data-test="archive" onclick="say('archived')"><i>A</i></button>
+    <button hidden>Secret</button>
+    <div onclick="say('row')">A row you can click</div>
+
+    <div class="card" id="post-1"><h2>First post</h2> <button onclick="say('deleted 1')">Delete</button></div>
+    <div class="card" id="post-2"><h2>Second post</h2> <button onclick="say('deleted 2')">Delete</button></div>
+
+    <div id="cover"><button onclick="say('covered')">Covered</button><div id="overlay"></div></div>
+    <button onclick="setTimeout(() => document.querySelector('#overlay').remove(), 300)">Uncover</button>
+    <button id="slide" onclick="say('caught')">Catch me</button>
+    <button onclick="document.querySelector('#slide').style.transform = 'translateX(300px)'">Slide</button>
+
+    <div id="late"></div>
+    <button onclick="setTimeout(() => document.querySelector('#late').innerHTML = `<button onclick=&quot;say('late')&quot;>Better late</button>`, 400)">Wait for it</button>
+
+    <div id="churn"></div>
+    <button onclick="churn()">Churn</button>
+
+    <button onclick="alert('Careful')">Warn</button>
+    <button onclick="say(confirm('Sure?') ? 'yes' : 'no')">Ask</button>
+    <button onclick="say('hello ' + prompt('Name?'))">Greet</button>
+    <button onclick="document.querySelector('#gone').remove()">Dismiss</button> <p id="gone">Going away</p>
+    <button onclick="nothing.here()">Break</button>
+    <button onclick="document.title = 'Renamed'">Rename</button>
+
+    <div class="tall"></div>
+    <button onclick="say('far')">Far below</button>
+
+    <p>Said: <output id="said"></output></p>
+
+    <script>
+        const say = (text) => document.querySelector('#said').textContent = text;
+
+        // Swaps the button for a new copy every 30ms for a while, as a page that keeps rendering does.
+        const churn = () => {
+            let renders = 0;
+            const render = () => {
+                document.querySelector('#churn').innerHTML = `<button onclick="say('churned')">Fresh</button>`;
+                if (renders++ < 20) setTimeout(render, 30);
+            };
+            render();
+        };
+    </script>
+</body>
+</html>

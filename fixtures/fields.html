@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>Fields</title>
+    <style>
+        .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+        .box { display: inline-block; width: 16px; height: 16px; border: 1px solid; }
+        [role=listbox] { border: 1px solid; width: 200px; }
+        section { margin: 12px 0; }
+    </style>
+</head>
+<body>
+    <form id="form" onsubmit="return false">
+        <section><label for="email">Email address <span>*</span></label> <input id="email" name="user_email" type="email" value="old@example.com"></section>
+        <section><label>Password <input name="password" type="password"></label></section>
+        <section><label>Confirm password <input name="password_confirmation" type="password"></label></section>
+        <section><input name="search" placeholder="Search posts…" aria-label="Search"></section>
+        <section><input name="nickname"></section>
+        <section><label>Bio: <textarea name="bio"></textarea></label></section>
+        <section><label>Born on <input name="born" type="date"></label></section>
+        <section><label>Alarm <input name="alarm" type="time"></label></section>
+        <section><label>Volume <input name="volume" type="range" min="0" max="10" value="5"></label></section>
+        <section><label>Age <input name="age" type="number"></label></section>
+        <section><span id="notes-label">Notes</span> <div aria-labelledby="notes-label" contenteditable="true" data-name="notes">Draft</div></section>
+
+        <section><label>Country <select name="country"><option value="">Choose…</option><option value="dk">Denmark</option><option value="uk">United Kingdom</option></select></label></section>
+        <section><label>Skills <select name="skills" multiple><option>PHP</option><option>Go</option><option>Rust</option></select></label></section>
+        <section>
+            <span id="plan-label">Plan</span>
+            <button type="button" role="combobox" id="plan" aria-labelledby="plan-label" aria-expanded="false">Free</button>
+            <div role="listbox" id="plans" hidden><div role="option">Free</div><div role="option">Pro</div><div role="option">Pro Max</div></div>
+        </section>
+
+        <section><label><input type="checkbox" name="terms"> I agree to the terms</label></section>
+        <section><label><input type="checkbox" name="remember" class="sr-only"><span class="box"></span> Remember me</label></section>
+        <section><label><input type="checkbox" name="updates" checked> Send me updates</label></section>
+        <section><label><input type="radio" name="size" value="s"> Small</label> <label><input type="radio" name="size" value="l"> Large</label></section>
+        <section><button type="button" role="switch" aria-checked="false" aria-label="Notifications" id="notifications">off</button></section>
+
+        <section><label for="avatar">Avatar</label> <input type="file" id="avatar" name="avatar" hidden></section>
+
+        <section><label>Locked <input name="locked" disabled value="no"></label></section>
+        <section><label>Read only <input name="readonly" readonly value="no"></label></section>
+        <section><button id="submit">Save</button> <button type="button" disabled>Publish</button></section>
+    </form>
+
+    <pre id="events"></pre>
+
+    <script>
+        const $ = (selector) => document.querySelector(selector);
+
+        $('#plan').onclick = () => setTimeout(() => $('#plans').hidden = false, 100);
+        document.querySelectorAll('[role=option]').forEach((option) => option.onclick = () => {
+            $('#plan').textContent = option.textContent;
+            $('#plans').hidden = true;
+        });
+        $('#notifications').onclick = (event) => {
+            const on = event.target.getAttribute('aria-checked') !== 'true';
+            event.target.setAttribute('aria-checked', on);
+            event.target.textContent = on ? 'on' : 'off';
+        };
+
+        // Only input a person could make counts: a framework that listens for events must hear them.
+        ['input', 'change'].forEach((type) => $('#form').addEventListener(type, (event) => {
+            const { name, value, files, checked, type: kind } = event.target;
+            const said = files ? [...files].map((file) => file.name).join(',') : ['checkbox', 'radio'].includes(kind) ? `${value}=${checked}` : value ?? event.target.textContent;
+            $('#events').textContent += `${type} ${name ?? event.target.dataset.name} ${said}\n`;
+        }));
+    </script>
+</body>
+</html>

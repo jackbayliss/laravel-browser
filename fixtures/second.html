@@ -1,0 +1,10 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Second</title></head>
+<body>
+    <h1>Second page</h1>
+    <p id="scheme">light</p>
+    <a href="/pages/clicks">Back to clicks</a>
+    <script>if (matchMedia('(prefers-color-scheme: dark)').matches) document.querySelector('#scheme').textContent = 'dark';</script>
+</body>
+</html>
