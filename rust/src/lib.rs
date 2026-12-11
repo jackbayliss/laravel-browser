@@ -1,4 +1,5 @@
-//! Test a [Laravel for Rust](https://laravel.com/rust) application in a real browser:
+//! Browser testing for [Laravel Rust](https://laravel.com/rust). Write end-to-end tests that run in
+//! real Chrome and read like plain English:
 //!
 //! ```ignore
 //! use laravel::testing::prelude::*;

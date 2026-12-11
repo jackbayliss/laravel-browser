@@ -1,8 +1,8 @@
-# Laravel Browser
+# Laravel Browser: browser testing for Laravel Go and Rust
 
-Test your [Laravel for Go](https://github.com/laravel/go-framework) or [Laravel for Rust](https://github.com/laravel/rust-framework) application in a real browser. Say what a person would do, and what they should see:
+Write end-to-end tests for your [Laravel Go](https://github.com/laravel/go-framework) or [Laravel Rust](https://github.com/laravel/rust-framework) app that run in real Chrome and read like plain English. If you've used Laravel Dusk or Pest's browser testing in PHP, you'll feel at home.
 
-**Go**
+**Laravel Go**
 
 ```go
 func TestGuestsCanSignUp(t *testing.T) {
@@ -16,7 +16,7 @@ func TestGuestsCanSignUp(t *testing.T) {
 }
 ```
 
-**Rust**
+**Laravel Rust**
 
 ```rust
 #[laravel::test]
@@ -30,17 +30,22 @@ async fn guests_can_sign_up(app: Application) {
 }
 ```
 
-It's powered by [browser-driver](https://github.com/jackbayliss/browser-driver), the Rust daemon that also runs Laravel Dusk and Pest browser tests.
+That's the whole test. You don't start a server, install ChromeDriver, or write a config file.
 
-There's no server to start, no driver to install, and nothing to configure. It works with any page: server-rendered views, or React, Vue, and Svelte with Inertia.
+- **Tests what your users see.** Inertia pages in React, Vue, or Svelte work just like server-rendered views, JavaScript and all.
+- **No sleeps.** Every step waits for the page to be ready, then carries on straight away.
+- **Feels like any other Laravel test.** Factories, fakes, `ActingAs`, and database refreshing all work as they normally do.
+- **Failures you can fix.** You see what went wrong, what was on the page instead, and a screenshot.
 
-> This is a community package. It isn't made or endorsed by Laravel.
+Behind the scenes, [browser-driver](https://github.com/jackbayliss/browser-driver) controls Chrome. It's a small Rust program that runs Laravel Dusk and Pest browser tests too.
+
+> Laravel Browser is a community package. It isn't made or endorsed by Laravel.
 
 ## Installation
 
-You need Google Chrome. The first test downloads [browser-driver](https://github.com/jackbayliss/browser-driver), checks that it's the release this package was tested with, and keeps it for next time.
+You'll need Google Chrome, and Go 1.27 or Rust 1.99 (or newer).
 
-**Go** 1.27 or newer:
+**Laravel Go**
 
 ```shell
 go get github.com/jackbayliss/laravel-browser/go
@@ -50,7 +55,7 @@ go get github.com/jackbayliss/laravel-browser/go
 import browser "github.com/jackbayliss/laravel-browser/go"
 ```
 
-**Rust** 1.99 or newer:
+**Laravel Rust**
 
 ```shell
 cargo add --dev --git https://github.com/jackbayliss/laravel-browser
@@ -61,70 +66,48 @@ use laravel::testing::prelude::*;
 use laravel_browser::Visit;
 ```
 
-Run your tests as you always do, with `go test ./...` or `cargo test`.
+Now run your tests as usual, with `go test ./...` or `cargo test`. The first run downloads browser-driver for you, so it takes a little longer.
 
-If your pages use Vite, build them first with `npm run build`.
+> [!TIP]
+> Does your app use Vite? Run `npm run build` first, so there are assets for the browser to load.
 
-## Naming things
+## Finding fields, buttons, and links
 
-Use the words on the page. A field goes by its label, and a button or link by its text.
+Write what you see. If the label says "Email address", that's the name of the field. If the button says "Sign up", press "Sign up":
 
-When there are no words to use, these work too:
+```go
+page.Fill("Email address", "taylor@laravel.com").Press("Sign up")
+```
 
-| You write | It finds |
-| --- | --- |
-| `"Email address"` | the field with that label or placeholder, or the button or link with that text |
-| `"email"` | the field or button with that `name` or `id` |
-| `"@save"` | the element marked `dusk="save"`, `data-test="save"`, or `data-testid="save"` |
-| `"#save"` | the element that matches that CSS selector |
+Your tests keep working when the HTML changes, and they fail when a label goes missing, which your users would notice too.
 
-Exact matches win, so `"Save"` presses **Save** rather than **Save as draft**.
+Sometimes there's nothing to read, like a button that's only an icon. Give it a `data-test` attribute and put an `@` in front of its name:
 
-## Waiting
+```html
+<button data-test="archive"><svg>…</svg></button>
+```
 
-You don't. Every step waits up to five seconds for what it needs: for a button to appear, stop moving, and be enabled, or for text to show up. It carries on the moment that happens.
+```go
+page.Press("@archive")
+```
 
-## Steps
+`dusk` and `data-testid` attributes work as well. So do placeholders, `name` and `id` attributes, and CSS selectors such as `"#archive"`.
 
-| Go | Rust | |
-| --- | --- | --- |
-| `Visit("/posts")` | `visit("/posts")` | Go to a page |
-| `Press("Save")` | `press("Save")` | Press a button |
-| `Click("Read more")` | `click("Read more")` | Click a link, or anything else |
-| `Fill("Title", "Hello")` | `fill("Title", "Hello")` | Fill in a field |
-| `Keys("Search", "go", "{enter}")` | `keys("Search", ["go", "{enter}"])` | Type key by key |
-| `Check("Remember me")` | `check("Remember me")` | Turn on a checkbox or switch, or choose a radio button |
-| `Uncheck("Remember me")` | `uncheck("Remember me")` | Turn off a checkbox or switch |
-| `Select("Country", "Denmark")` | `select("Country", "Denmark")` | Choose from a list |
-| `Attach("Avatar", "me.png")` | `attach("Avatar", "me.png")` | Choose a file |
-| `Within("#post-7", func(post *browser.Page) { … })` | `within("#post-7", \|post\| post.press("Delete"))` | Work in one part of the page |
-| `Back()` `Forward()` `Refresh()` | `back()` `forward()` `refresh()` | Use the browser's buttons |
-| `AcceptDialog()` `DismissDialog()` | `accept_dialog()` `dismiss_dialog()` | Answer an alert or confirm |
-| `AcceptDialog("Taylor")` | `answer_dialog("Taylor")` | Answer a prompt |
-| `OnMobile()` `Resize(800, 600)` | `on_mobile()` `resize(800, 600)` | Change the size of the page |
-| `InDarkMode()` | `in_dark_mode()` | Use dark mode |
-| `Screenshot("page.png")` | `screenshot("page.png")` | Take a picture |
+Got a "Save" button next to "Save as draft"? `Press("Save")` presses "Save", because an exact match always wins. And when every post has its own "Delete" button, say which post you mean:
 
-## Assertions
+```go
+page.Within("#post-7", func(post *browser.Page) {
+	post.Press("Delete")
+})
+```
 
-| Go | Rust |
-| --- | --- |
-| `AssertSee("Saved")` `AssertDontSee("Saved")` | `assert_see("Saved")` `assert_dont_see("Saved")` |
-| `AssertSeeIn("h1", "Posts")` | `assert_see_in("h1", "Posts")` |
-| `AssertPathIs("/posts/*")` | `assert_path_is("/posts/*")` |
-| `AssertTitle("Posts")` | `assert_title("Posts")` |
-| `AssertValue("Title", "Hello")` | `assert_value("Title", "Hello")` |
-| `AssertChecked("Draft")` `AssertNotChecked("Draft")` | `assert_checked("Draft")` `assert_not_checked("Draft")` |
-| `AssertEnabled("Save")` `AssertDisabled("Save")` | `assert_enabled("Save")` `assert_disabled("Save")` |
-| `AssertVisible(".card")` `AssertMissing(".card")` | `assert_visible(".card")` `assert_missing(".card")` |
-| `AssertCount("li", 3)` | `assert_count("li", 3)` |
-| `AssertNoJavaScriptErrors()` | `assert_no_javascript_errors()` |
+```rust
+page.within("#post-7", |post| post.press("Delete")).await;
+```
 
-To check something else, read it with `Text`, `URL`, or `Script` (`text`, `url`, or `script` in Rust).
+## Testing as a logged-in user
 
-## Logging in
-
-Start as a user, without going through the login page:
+Skip the login form and start as any user you like:
 
 ```go
 browser.Visit(t, client.ActingAs(&user), "/dashboard").AssertSee("Hello, Taylor")
@@ -134,13 +117,19 @@ browser.Visit(t, client.ActingAs(&user), "/dashboard").AssertSee("Hello, Taylor"
 app.visit("/dashboard").acting_as(&user).assert_see("Hello, Taylor").await;
 ```
 
-## Your test and the browser share everything
+## Testing Inertia and JavaScript pages
 
-The browser opens the test's own application, inside the test. It sees the rows your factories made, and you can check what it saved. Fakes work, and the database is put back afterwards, as in any other test.
+There's nothing special to do. Buttons that appear late, pages that change without reloading, and lists that fill in after a request are all waited for, for up to five seconds. You never have to guess how long to sleep.
+
+To catch broken JavaScript, end your test with `AssertNoJavaScriptErrors()`, or `assert_no_javascript_errors()` in Rust.
+
+## Checking the database
+
+The browser opens the same app your test is using, inside the same database transaction. Create a post with a factory and it's on the page. Save a form in the browser and your test can look up the row. It's all rolled back when the test ends.
 
 ## When a test fails
 
-It says what it couldn't do, what was there instead, and what went wrong behind the scenes:
+You'll get a message you can act on:
 
 ```
 browser: couldn't press "Register": there's no button "Register"
@@ -151,20 +140,82 @@ Page:         /register
 Screenshot:   /tmp/laravel-browser/TestGuestsCanSignUp.png
 ```
 
-Errors from your application and the page's JavaScript are listed too. Set `BROWSER_SCREENSHOTS` to keep the screenshots somewhere else.
+If your app returned an error, or the page's JavaScript broke, that's in there too. To keep the screenshots somewhere else, such as for your CI to upload, set `BROWSER_SCREENSHOTS` to a folder.
 
-To watch a test run, set `HEADED=1`:
+Want to watch it happen? Set `HEADED=1` and Chrome opens on your screen, slowed down enough to follow:
 
 ```shell
 HEADED=1 go test -run TestGuestsCanSignUp ./tests
 HEADED=1 cargo test guests_can_sign_up
 ```
 
+## Everything you can do
+
+### Actions
+
+| Laravel Go | Laravel Rust | What it does |
+| --- | --- | --- |
+| `Visit("/posts")` | `visit("/posts")` | Opens a page |
+| `Press("Save")` | `press("Save")` | Presses a button |
+| `Click("Read more")` | `click("Read more")` | Clicks a link, or anything else |
+| `Fill("Title", "Hello")` | `fill("Title", "Hello")` | Fills in a field |
+| `Keys("Search", "go", "{enter}")` | `keys("Search", ["go", "{enter}"])` | Types one key at a time |
+| `Check("Remember me")` | `check("Remember me")` | Ticks a checkbox, flips a switch on, or picks a radio button |
+| `Uncheck("Remember me")` | `uncheck("Remember me")` | Unticks a checkbox, or flips a switch off |
+| `Select("Country", "Denmark")` | `select("Country", "Denmark")` | Picks from a dropdown |
+| `Attach("Avatar", "me.png")` | `attach("Avatar", "me.png")` | Uploads a file |
+| `Within("#post-7", …)` | `within("#post-7", …)` | Works inside one part of the page |
+| `Back()` `Forward()` `Refresh()` | `back()` `forward()` `refresh()` | Uses the browser's own buttons |
+| `AcceptDialog()` `DismissDialog()` | `accept_dialog()` `dismiss_dialog()` | Clicks OK or Cancel on an alert |
+| `AcceptDialog("Taylor")` | `answer_dialog("Taylor")` | Answers a prompt |
+| `OnMobile()` `Resize(800, 600)` | `on_mobile()` `resize(800, 600)` | Tests on a phone, or any other size |
+| `InDarkMode()` | `in_dark_mode()` | Tests in dark mode |
+| `Screenshot("page.png")` | `screenshot("page.png")` | Takes a screenshot |
+
+### Assertions
+
+| Laravel Go | Laravel Rust | What it checks |
+| --- | --- | --- |
+| `AssertSee("Saved")` | `assert_see("Saved")` | The text is on the page |
+| `AssertDontSee("Saved")` | `assert_dont_see("Saved")` | The text isn't on the page |
+| `AssertSeeIn("h1", "Posts")` | `assert_see_in("h1", "Posts")` | The text is in one part of the page |
+| `AssertPathIs("/posts/*")` | `assert_path_is("/posts/*")` | You're on the right page |
+| `AssertTitle("Posts")` | `assert_title("Posts")` | The page has this title |
+| `AssertValue("Title", "Hello")` | `assert_value("Title", "Hello")` | A field has this value |
+| `AssertChecked("Draft")` | `assert_checked("Draft")` | A checkbox, radio button, or switch is on |
+| `AssertNotChecked("Draft")` | `assert_not_checked("Draft")` | It's off |
+| `AssertEnabled("Save")` | `assert_enabled("Save")` | A button or field can be used |
+| `AssertDisabled("Save")` | `assert_disabled("Save")` | It can't |
+| `AssertVisible(".card")` | `assert_visible(".card")` | Something matches a CSS selector |
+| `AssertMissing(".card")` | `assert_missing(".card")` | Nothing does, or it's hidden |
+| `AssertCount("li", 3)` | `assert_count("li", 3)` | How many there are |
+| `AssertNoJavaScriptErrors()` | `assert_no_javascript_errors()` | The page's JavaScript is healthy |
+
+Need something that isn't here? `Text`, `URL`, and `Script` (`text`, `url`, and `script` in Rust) give you the value, so you can check it however you like.
+
+## Frequently asked questions
+
+### Can I use Laravel Dusk with Laravel Go or Laravel Rust?
+
+No, Laravel Dusk is a PHP package. Laravel Browser gives you the same kind of browser tests, written in Go or Rust, right next to the rest of your test suite.
+
+### Do I need Playwright, Selenium, or ChromeDriver?
+
+No. All you need is Google Chrome. There's no Node.js test runner, no Selenium server, and no ChromeDriver version to keep in step with your browser.
+
+### Can I test Inertia apps built with React, Vue, or Svelte?
+
+Yes. Your tests run in real Chrome, so the JavaScript runs exactly as it does for your users.
+
+### Does it work in GitHub Actions?
+
+Yes. GitHub's Ubuntu, Windows, and macOS runners come with Chrome, so `go test ./...` or `cargo test` is all your workflow needs. We test on all three.
+
 ## Good to know
 
-- In Go, a response reaches the browser once it's complete, so server-sent events don't arrive one by one.
-- In Rust, `acting_as` stays for as long as the page is open, so logging out doesn't end it. To test that, log in through your own form.
+- **Server-sent events in Laravel Go** reach the browser all at once when the response finishes, rather than one by one.
+- **Logging out in Laravel Rust** has no effect on a page that uses `acting_as`. To test logging out, sign in through your own login form first.
 
 ## License
 
-Laravel Browser is open-source software licensed under the [MIT license](LICENSE).
+Laravel Browser is open-source software, released under the [MIT license](LICENSE).

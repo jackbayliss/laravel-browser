@@ -1,13 +1,13 @@
 [package]
 name = "laravel-browser"
 version = "0.1.0"
-description = "Browser tests for Laravel for Rust that read like instructions to a person. No setup: it uses the Chrome you already have."
+description = "Browser testing for Laravel Rust. Write end-to-end tests that run in real Chrome and read like plain English, with no setup."
 edition = "2024"
 rust-version = "1.99"
 license = "MIT"
 repository = "https://github.com/jackbayliss/laravel-browser"
 readme = "../README.md"
-keywords = ["laravel", "browser", "testing", "chrome", "inertia"]
+keywords = ["laravel", "browser-testing", "e2e", "chrome", "inertia"]
 categories = ["development-tools::testing", "web-programming"]
 include = ["/src"]
 

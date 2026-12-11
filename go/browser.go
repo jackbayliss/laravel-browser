@@ -1,4 +1,5 @@
-// Package browser tests a Laravel application in a real browser:
+// Package browser adds browser testing to Laravel Go. Write end-to-end tests that run in real Chrome
+// and read like plain English:
 //
 //	func TestGuestsCanSignUp(t *testing.T) {
 //		client := tests.New(t)

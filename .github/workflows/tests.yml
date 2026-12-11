@@ -198,7 +198,22 @@ jobs:
         run: |
           go mod edit -replace github.com/jackbayliss/laravel-browser/go=../laravel-browser/go
           go get github.com/jackbayliss/laravel-browser/go
-          cp ../laravel-browser/.github/starters/browser_test.go tests/
+          cat > tests/browser_test.go <<'TEST'
+          package tests
+
+          import (
+              "testing"
+
+              browser "github.com/jackbayliss/laravel-browser/go"
+          )
+
+          func TestTheWelcomePage(t *testing.T) {
+              browser.Visit(t, New(t), "/").
+                  AssertTitle("Laravel").
+                  AssertSee("Let's get started").
+                  AssertNoJavaScriptErrors()
+          }
+          TEST
           go test ./...
 
       - name: Test it in a browser
@@ -206,7 +221,19 @@ jobs:
         working-directory: app
         run: |
           cargo add --dev --path ../laravel-browser/rust
-          cp ../laravel-browser/.github/starters/browser.rs tests/
+          cat > tests/browser.rs <<'TEST'
+          use laravel::testing::prelude::*;
+          use laravel_browser::Visit;
+
+          #[laravel::test]
+          async fn the_welcome_page(app: Application) {
+              app.visit("/")
+                  .assert_title("Laravel")
+                  .assert_see("Let's get started")
+                  .assert_no_javascript_errors()
+                  .await;
+          }
+          TEST
           cargo test
 
       - uses: actions/upload-artifact@v7
