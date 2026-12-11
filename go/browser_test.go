@@ -250,12 +250,17 @@ func TestWaitingLongerForASlowPage(t *testing.T) {
 func TestAClickThatTimesOutIsntMadeAgain(t *testing.T) {
 	var saves atomic.Int32
 	slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		form := `<form method="post" action="/"><button>Pay</button></form>`
 		w.Header().Set("Content-Type", "text/html")
-		if r.Method == http.MethodPost {
-			saves.Add(1)
+		switch {
+		case r.URL.Path == "/image":
 			time.Sleep(8 * time.Second)
+		case r.Method == http.MethodPost:
+			saves.Add(1)
+			fmt.Fprint(w, form+`<img src="/image">`)
+		default:
+			fmt.Fprint(w, form)
 		}
-		fmt.Fprint(w, `<form method="post"><button>Pay</button></form>`)
 	}))
 	defer slow.Close()
 

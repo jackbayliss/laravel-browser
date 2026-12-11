@@ -298,15 +298,19 @@ async fn waiting_longer_for_a_slow_page(app: Application) {
 async fn a_click_that_times_out_isnt_made_again(app: Application) -> laravel::Result<()> {
     let saves = Arc::new(AtomicUsize::new(0));
     let count = Arc::clone(&saves);
-    let form = axum::response::Html(r#"<form method="post"><button>Pay</button></form>"#);
-    let router = axum::Router::new().route(
-        "/",
-        axum::routing::get(async move || form).post(async move || {
-            count.fetch_add(1, Ordering::Relaxed);
-            tokio::time::sleep(Duration::from_secs(8)).await;
-            form
-        }),
-    );
+    let form = r#"<form method="post" action="/"><button>Pay</button></form>"#;
+    let router = axum::Router::new()
+        .route(
+            "/",
+            axum::routing::get(async move || axum::response::Html(form)).post(async move || {
+                count.fetch_add(1, Ordering::Relaxed);
+                axum::response::Html(format!(r#"{form}<img src="/image">"#))
+            }),
+        )
+        .route(
+            "/image",
+            axum::routing::get(async || tokio::time::sleep(Duration::from_secs(8)).await),
+        );
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
     let url = format!("http://{}", listener.local_addr()?);
     tokio::spawn(async move { axum::serve(listener, router).await });
