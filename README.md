@@ -182,7 +182,7 @@ If your app returned an error, or the page's JavaScript broke, that's in there t
 Want to watch it happen? Set `HEADED=1` and Chrome opens on your screen, slowed down enough to follow:
 
 ```shell
-HEADED=1 go test -run TestGuestsCanSignUp ./tests
+HEADED=1 go test -run TestGuestsCanSignUp ./tests/...
 HEADED=1 cargo test guests_can_sign_up
 ```
 

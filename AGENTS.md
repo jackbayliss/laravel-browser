@@ -1,6 +1,6 @@
 # laravel-browser
 
-Browser tests for Laravel for Go (`go/`) and Laravel for Rust (`rust/`). `README.md` shows how people use it.
+Browser tests for Laravel for Go (`go/`) and Laravel for Rust (`rust/`). `README.md` shows how people use it. `go/README.md` is the same for Go alone, which pkg.go.dev shows, and `rust/README.md` for Rust alone, which crates.io shows.
 
 ## How it works
 
@@ -25,7 +25,7 @@ test → go/ or rust/ → driverd → Chrome → the test's own application
 If a rule gets in the way, stop and ask.
 
 1. **browser-driver does the driving.** Never add Playwright, Selenium, chromiumoxide, or chromedp. If `driverd` can't do something, add it there first.
-2. **Go and Rust match.** A step or assertion is added, changed, or removed in both, and in the README's tables.
+2. **Go and Rust match.** A step or assertion is added, changed, or removed in both, and in the tables of all three READMEs.
 3. **The two `page.js` files are identical.** Edit one and copy it over the other. A test checks.
 4. **No setup.** Installing is one command and one import. Never add a config file, a provider, or a step to the "New Laravel app" CI jobs.
 5. **No sleeping.** Waits run in `page.js` and end the moment they're met. Never add a sleep or raise a timeout to fix a flaky test: find the race.
