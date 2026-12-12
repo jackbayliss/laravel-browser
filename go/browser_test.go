@@ -330,6 +330,22 @@ func TestWaitingLongerForASlowPage(t *testing.T) {
 	}
 }
 
+func TestWaitingLongerForAPageToLoad(t *testing.T) {
+	t.Parallel()
+
+	slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/image" {
+			time.Sleep(6 * time.Second)
+			return
+		}
+		w.Header().Set("Content-Type", "text/html")
+		fmt.Fprint(w, `<h1>Worth the wait</h1><img src="/image">`)
+	}))
+	defer slow.Close()
+
+	browser.Visit(t, newClient(t), "/").WaitUpTo(time.Minute).Visit(slow.URL).AssertSee("Worth the wait")
+}
+
 // The server counts what it's sent, so a click that's made twice can't go unseen.
 func TestAClickThatTimesOutIsntMadeAgain(t *testing.T) {
 	var saves atomic.Int32

@@ -256,7 +256,6 @@ Yes. GitHub's Ubuntu, Windows, and macOS runners come with Chrome, so `go test .
 
 ## Good to know
 
-- **Pages that take over five seconds to load** still time out, even with `WaitUpTo`, until the next browser-driver release. Waiting for something to appear on a page that has already loaded isn't affected.
 - **Server-sent events in Laravel Go** reach the browser all at once when the response finishes, rather than one by one.
 - **Logging out** has no effect while a test uses `ActingAs` or `acting_as`, because they log the user in on every request. To test logging out, sign in through your own login form first.
 - **Links that open a new tab** open in the same one, so your test can carry on there. A tab that JavaScript opens by itself can't be tested yet.

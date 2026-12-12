@@ -376,6 +376,30 @@ async fn waiting_longer_for_a_slow_page(app: Application) {
     );
 }
 
+#[laravel::test(app = application)]
+async fn waiting_longer_for_a_page_to_load(app: Application) -> laravel::Result<()> {
+    let router = axum::Router::new()
+        .route(
+            "/",
+            axum::routing::get(async || axum::response::Html(r#"<h1>Worth the wait</h1><img src="/image">"#)),
+        )
+        .route(
+            "/image",
+            axum::routing::get(async || tokio::time::sleep(Duration::from_secs(6)).await),
+        );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
+    let url = format!("http://{}", listener.local_addr()?);
+    tokio::spawn(async move { axum::serve(listener, router).await });
+
+    app.visit("/")
+        .wait_up_to(1.minutes())
+        .visit(url)
+        .assert_see("Worth the wait")
+        .await;
+
+    Ok(())
+}
+
 /// The server counts what it's sent, so a click that's made twice can't go unseen.
 #[laravel::test(app = application)]
 async fn a_click_that_times_out_isnt_made_again(app: Application) -> laravel::Result<()> {
