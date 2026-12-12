@@ -406,6 +406,17 @@ async fn a_click_that_times_out_isnt_made_again(app: Application) -> laravel::Re
     Ok(())
 }
 
+/// The driver hands the same few pages from test to test, and each has to run its scripts.
+#[laravel::test(app = application)]
+async fn a_page_thats_used_again_runs_its_javascript(app: Application) {
+    for _ in 0..25 {
+        let page = app.visit("/pages/fields").await;
+        let missing = page.script("document.querySelector('#form').onsubmit === null").await;
+
+        assert_eq!(missing, false, "the page loaded without its JavaScript");
+    }
+}
+
 #[laravel::test(app = application)]
 async fn dialogs(app: Application) {
     app.visit("/pages/clicks")

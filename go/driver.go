@@ -210,7 +210,13 @@ func open(timeout time.Duration) (*connection, error) {
 	}
 
 	c := &connection{conn: conn, reader: bufio.NewReader(conn), timeout: timeout}
-	if err := c.send("newPage", nil, &c.page); err != nil {
+	err = c.send("newPage", nil, &c.page)
+	if err == nil {
+		// The driver turns JavaScript off on a page between tests, and back on as it opens the next
+		// one. That's a race, which a page can lose and load without its scripts, so it's on first.
+		err = c.send("cdp", map[string]any{"method": "Emulation.setScriptExecutionDisabled", "params": map[string]any{"value": false}}, nil)
+	}
+	if err != nil {
 		conn.Close()
 
 		return nil, err

@@ -357,6 +357,20 @@ func TestAClickThatTimesOutIsntMadeAgain(t *testing.T) {
 	}
 }
 
+// The driver hands the same few pages from test to test, and each has to run its scripts.
+func TestAPageThatsUsedAgainRunsItsJavaScript(t *testing.T) {
+	client := newClient(t)
+
+	for range 25 {
+		t.Run("visit", func(t *testing.T) {
+			page := browser.Visit(t, client, "/pages/fields")
+			if page.Script("document.querySelector('#form').onsubmit === null") != false {
+				t.Error("the page loaded without its JavaScript")
+			}
+		})
+	}
+}
+
 func TestDialogs(t *testing.T) {
 	t.Parallel()
 

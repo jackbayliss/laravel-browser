@@ -237,6 +237,11 @@ impl Connection {
         };
         connection.page = Some(connection.send("newPage", Value::Null).await?);
 
+        // The driver turns JavaScript off on a page between tests, and back on as it opens the next
+        // one. That's a race, which a page can lose and load without its scripts, so it's on first.
+        let scripts = json!({ "method": "Emulation.setScriptExecutionDisabled", "params": { "value": false } });
+        connection.send("cdp", scripts).await?;
+
         Ok(connection)
     }
 

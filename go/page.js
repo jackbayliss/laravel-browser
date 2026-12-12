@@ -285,7 +285,9 @@
     const clickable = async (lookup, what, name, seen) => {
         let el = null;
 
-        while (performance.now() < deadline) {
+        // Each look takes longer than the last, so a machine that's slow to draw still gets to see
+        // the element come to rest.
+        for (let patience = 250; performance.now() < deadline; patience *= 2) {
             el = await usable(lookup);
 
             if (!el) {
@@ -295,7 +297,7 @@
             const handle = handleOf(el);
 
             try {
-                await driver.point(handle, Math.min(250, Math.max(deadline - performance.now(), 1)));
+                await driver.point(handle, Math.min(patience, Math.max(deadline - performance.now(), 1)));
                 stayInTab(el);
 
                 return ok(handle);
