@@ -132,7 +132,8 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # What the README promises: a new Laravel application, one install command, and a test that works.
+  # What the READMEs promise: a new Laravel application, one install command, and a test that works.
+  # It's the workflow they give people to copy, so change them together.
   starter:
     name: New Laravel ${{ matrix.name }} app
     runs-on: ubuntu-latest
@@ -149,7 +150,7 @@ jobs:
 
     services:
       postgres:
-        image: pgvector/pgvector:pg18
+        image: postgres:18
         env:
           POSTGRES_PASSWORD: password
           POSTGRES_DB: laravel
@@ -190,7 +191,6 @@ jobs:
       - name: Create the application
         working-directory: app
         run: |
-          cp .env.example .env
           npm ci
           npm run build
 

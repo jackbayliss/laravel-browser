@@ -248,6 +248,30 @@ HEADED=1 cargo test guests_can_sign_up
 
 Need something that isn't here? `Text`, `URL`, and `Script` (`text`, `url`, and `script` in Rust) give you the value, so you can check it however you like.
 
+## GitHub Actions
+
+GitHub's runners already have Chrome, so your browser tests run with the rest of your suite. Build your assets with `npm run build` first, so the pages have their JavaScript. There's a whole workflow to copy for [Go](go/README.md#github-actions) and for [Rust](rust/README.md#github-actions).
+
+## Working with AI agents
+
+Give your agent the skill for browser tests, for [Go](go/README.md#working-with-ai-agents) or [Rust](rust/README.md#working-with-ai-agents). It covers writing them, running them, and what to do when one fails.
+
+## Configuration
+
+You don't need any of these. They're environment variables, and aren't read from `.env`:
+
+| Variable | What it does |
+| --- | --- |
+| `HEADED=1` | Shows the browser, slowed down enough to follow |
+| `BROWSER_SCREENSHOTS` | The folder for screenshots of failed tests, rather than `laravel-browser` in your temporary folder |
+| `BROWSER_DRIVER_CHROME` | The Chrome or Chromium to run, when it isn't found for you |
+| `BROWSER_DRIVER_CHROME_ARGS` | Extra Chrome flags, separated by spaces |
+| `BROWSER_DRIVER_WINDOW` | The size of the window, such as `1280,720` |
+| `BROWSER_DRIVER_ANIMATION_SPEED` | How many times faster to play CSS animations, such as `10` |
+| `BROWSER_DRIVER_BINARY` | A browser-driver you downloaded yourself, for a machine that can't reach GitHub |
+| `BROWSER_DRIVER_CACHE` | Where the downloaded browser-driver is kept |
+| `BROWSER_DRIVER_DOWNLOAD_URL` | A mirror to download browser-driver from |
+
 ## Frequently asked questions
 
 ### Can I use Laravel Dusk with Laravel for Go or Laravel for Rust?
@@ -268,7 +292,7 @@ Yes. Your tests run in real Chrome, so the JavaScript runs exactly as it does fo
 
 ### Does it work in GitHub Actions?
 
-Yes. GitHub's Ubuntu, Windows, and macOS runners come with Chrome, so `go test ./...` or `cargo test` is all your workflow needs. Laravel Browser itself is tested on all three.
+Yes, on Ubuntu, Windows, and macOS runners. See [GitHub Actions](#github-actions) for a workflow to copy.
 
 ## Good to know
 

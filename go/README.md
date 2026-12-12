@@ -192,6 +192,90 @@ HEADED=1 go test ./tests/feature -run GuestsCanSignUp
 
 Need something that isn't here? `Text`, `URL`, and `Script` give you the value, so you can check it however you like.
 
+## GitHub Actions
+
+GitHub's runners already have Chrome, so your browser tests run with the rest of your suite. Build your assets first, so the pages have their JavaScript:
+
+```yaml
+name: Tests
+
+on: [push, pull_request]
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: password
+          POSTGRES_DB: laravel
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+
+    env:
+      DATABASE_URL: postgres://postgres:password@127.0.0.1:5432/laravel
+      BROWSER_SCREENSHOTS: ${{ github.workspace }}/screenshots
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      - run: npm run build
+
+      - run: go test ./...
+
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: screenshots
+          path: screenshots
+          if-no-files-found: ignore
+```
+
+Using SQLite? Leave out `services` and `DATABASE_URL`. When a test fails, its screenshot is in the run's artifacts.
+
+## Working with AI agents
+
+Give your agent the skill for browser tests. It covers writing them, running them, and what to do when one fails:
+
+```shell
+curl -fsSL --create-dirs -o .agents/skills/testing-in-a-browser/SKILL.md https://raw.githubusercontent.com/jackbayliss/laravel-browser/main/go/skills/testing-in-a-browser/SKILL.md
+```
+
+Then list it under "Skills" in your app's `AGENTS.md`:
+
+```markdown
+- `testing-in-a-browser` — Writing, running, and debugging browser tests, locally and in GitHub Actions.
+```
+
+## Configuration
+
+You don't need any of these. They're environment variables, and aren't read from `.env`:
+
+| Variable | What it does |
+| --- | --- |
+| `HEADED=1` | Shows the browser, slowed down enough to follow |
+| `BROWSER_SCREENSHOTS` | The folder for screenshots of failed tests, rather than `laravel-browser` in your temporary folder |
+| `BROWSER_DRIVER_CHROME` | The Chrome or Chromium to run, when it isn't found for you |
+| `BROWSER_DRIVER_CHROME_ARGS` | Extra Chrome flags, separated by spaces |
+| `BROWSER_DRIVER_WINDOW` | The size of the window, such as `1280,720` |
+| `BROWSER_DRIVER_ANIMATION_SPEED` | How many times faster to play CSS animations, such as `10` |
+| `BROWSER_DRIVER_BINARY` | A browser-driver you downloaded yourself, for a machine that can't reach GitHub |
+| `BROWSER_DRIVER_CACHE` | Where the downloaded browser-driver is kept |
+| `BROWSER_DRIVER_DOWNLOAD_URL` | A mirror to download browser-driver from |
+
 ## Frequently asked questions
 
 ### Can I use Laravel Dusk with Laravel for Go?
@@ -212,7 +296,7 @@ Yes. Your tests run in real Chrome, so the JavaScript runs exactly as it does fo
 
 ### Does it work in GitHub Actions?
 
-Yes. GitHub's Ubuntu, Windows, and macOS runners come with Chrome, so `go test ./...` is all your workflow needs. Laravel Browser itself is tested on all three.
+Yes, on Ubuntu, Windows, and macOS runners. See [GitHub Actions](#github-actions) for a workflow to copy.
 
 ## Good to know
 
