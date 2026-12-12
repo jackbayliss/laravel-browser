@@ -84,10 +84,24 @@ func (p *Page) Visit(path string) *Page {
 	p.t.Helper()
 
 	url := path
-	if !strings.Contains(path, "://") {
+	if !isURL(path) {
 		url = p.server.url + "/" + strings.TrimPrefix(path, "/")
 	}
-	what := "visit " + quote(path)
+
+	return p.open("visit "+quote(path), url)
+}
+
+// isURL reports whether path is a full URL, rather than a path with one in its query string, such
+// as "/login?next=https://laravel.com".
+func isURL(path string) bool {
+	scheme, _, found := strings.Cut(path, "://")
+
+	return found && !strings.ContainsAny(scheme, "/?#")
+}
+
+func (p *Page) open(what, url string) *Page {
+	p.t.Helper()
+
 	// Chrome only scrolls when it's sent to a "#section" of the page that's open, so that's reloaded.
 	if strings.Contains(url, "#") && string(p.run(what, "moveTo", url)) == "true" {
 		p.do(what, "evaluate", map[string]any{"expression": "globalThis.__reloading = true; location.reload()"})
@@ -120,7 +134,7 @@ func (p *Page) Forward() *Page {
 func (p *Page) Refresh() *Page {
 	p.t.Helper()
 
-	return p.Visit(p.URL())
+	return p.open("refresh the page", p.URL())
 }
 
 // Fill types value into a field, replacing what's there. Name the field by its label:
@@ -160,7 +174,8 @@ func (p *Page) Check(field string) *Page {
 	return p
 }
 
-// Uncheck turns off a checkbox or switch, named by its label.
+// Uncheck turns off a checkbox or switch, named by its label. A radio button only turns off when
+// another is chosen, so Check that one instead.
 func (p *Page) Uncheck(field string) *Page {
 	p.t.Helper()
 	p.act("uncheck "+quote(field), "toggle", "click", nil, field, false)
@@ -190,11 +205,11 @@ func (p *Page) Attach(field string, files ...string) *Page {
 	paths := make([]string, len(files))
 	for i, file := range files {
 		path, err := filepath.Abs(file)
-		if err == nil {
-			_, err = os.Stat(path)
-		}
 		if err != nil {
 			p.fail(what, err.Error(), nil)
+		}
+		if info, err := os.Stat(path); err != nil || info.IsDir() {
+			p.fail(what, "there's no file at "+path, nil)
 		}
 		paths[i] = path
 	}

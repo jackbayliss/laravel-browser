@@ -157,7 +157,7 @@ func TestCheckingAndChoosing(t *testing.T) {
 		Check("Notifications"). // a button that acts as a switch
 		AssertChecked("Notifications").
 		Select("Country", "Denmark").
-		AssertValue("Country", "Denmark").
+		AssertValue("Country", "Denmark"). // not "Country code"
 		AssertValue("Country", "dk").
 		Select("country", "uk").
 		AssertValue("Country", "United Kingdom").
@@ -169,6 +169,30 @@ func TestCheckingAndChoosing(t *testing.T) {
 
 	if skills := page.Script("[...document.querySelector('[name=skills]').selectedOptions].map((o) => o.text).join()"); skills != "Go,Rust" {
 		t.Errorf("the skills are %v", skills)
+	}
+}
+
+// A fieldset turns off everything in it, so each step waits for it to be turned on.
+func TestAFieldsetThatsEnabledLate(t *testing.T) {
+	t.Parallel()
+
+	for name, test := range map[string]struct {
+		step func(page *browser.Page)
+		want func(page *browser.Page)
+	}{
+		"fill":   {func(p *browser.Page) { p.Fill("Coupon", "LARACON") }, func(p *browser.Page) { p.AssertValue("Coupon", "LARACON") }},
+		"keys":   {func(p *browser.Page) { p.Keys("Coupon", "LARACON") }, func(p *browser.Page) { p.AssertValue("Coupon", "LARACON") }},
+		"select": {func(p *browser.Page) { p.Select("Delivery", "Express") }, func(p *browser.Page) { p.AssertValue("Delivery", "Express") }},
+		"check":  {func(p *browser.Page) { p.Check("Gift wrap") }, func(p *browser.Page) { p.AssertChecked("Gift wrap") }},
+		"press":  {func(p *browser.Page) { p.Press("Apply") }, func(p *browser.Page) { p.AssertSeeIn("#extras", "Applied") }},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			page := browser.Visit(t, newClient(t), "/pages/fields").AssertDisabled("Coupon").Press("Add extras")
+			test.step(page)
+			test.want(page)
+		})
 	}
 }
 
@@ -238,6 +262,16 @@ func TestANewTabOpensInThisOne(t *testing.T) {
 		Press("Form in a new tab").AssertPathIs("/pages/second?from=form").AssertSee("Second page").
 		Visit("/pages/clicks").
 		Press("Button in a new tab").AssertPathIs("/pages/second?from=button").AssertSee("Second page")
+}
+
+func TestVisitingAPathWithAURLInIt(t *testing.T) {
+	t.Parallel()
+
+	browser.Visit(t, newClient(t), "/pages/second?next=https://laravel.com").
+		AssertPathIs("/pages/second?next=https://laravel.com").
+		Visit("pages/second?next=https://laravel.com/docs#top").
+		AssertPathIs("/pages/second?next=https://laravel.com/docs").
+		AssertSee("Second page")
 }
 
 func TestVisitingASectionLoadsThePage(t *testing.T) {
@@ -398,44 +432,61 @@ func TestFailuresSayWhatToDo(t *testing.T) {
 		steps func(page *browser.Page)
 		want  []string
 	}{
-		"press":            {"/register", func(p *browser.Page) { p.Press("Register") }, []string{`couldn't press "Register": there's no button "Register"`, `The page has: "Sign up"`, "/register", "Screenshot:"}},
-		"press a link":     {"/pages/second", func(p *browser.Page) { p.Press("Back to clicks") }, []string{`there's no button`, "There are none on the page."}},
-		"press disabled":   {"/pages/fields", func(p *browser.Page) { p.Press("Publish") }, []string{`can't be clicked: it's disabled`}},
-		"press covered":    {"/pages/clicks", func(p *browser.Page) { p.Press("Covered") }, []string{`can't be clicked: <div id="overlay"> is covering it`}},
-		"press hidden":     {"/pages/clicks", func(p *browser.Page) { p.Press("Secret") }, []string{`there's no button "Secret"`}},
-		"click":            {"/pages/second", func(p *browser.Page) { p.Click("Nowhere") }, []string{`there's no link or button "Nowhere"`, `"Back to clicks"`}},
-		"fill":             {"/register", func(p *browser.Page) { p.Fill("Phone", "1") }, []string{`couldn't fill "Phone": there's no field "Phone"`, `The page has: "Name", "Email", "Password"`}},
-		"fill disabled":    {"/pages/fields", func(p *browser.Page) { p.Fill("Locked", "1") }, []string{`can't be filled: it's disabled`}},
-		"fill read-only":   {"/pages/fields", func(p *browser.Page) { p.Fill("Read only", "1") }, []string{`can't be filled: it's read-only`}},
-		"fill a checkbox":  {"/pages/fields", func(p *browser.Page) { p.Fill("I agree to the terms", "1") }, []string{`which is checked rather than filled`}},
-		"fill a list":      {"/pages/fields", func(p *browser.Page) { p.Fill("Country", "Denmark") }, []string{`choose an option with select instead`}},
-		"fill a file":      {"/pages/fields", func(p *browser.Page) { p.Fill("Avatar", "x") }, []string{"use attach instead"}},
-		"fill a bad date":  {"/pages/fields", func(p *browser.Page) { p.Fill("Born on", "June") }, []string{`"June" isn't a date`}},
-		"check":            {"/pages/fields", func(p *browser.Page) { p.Check("Nothing") }, []string{`there's no checkbox, radio or switch "Nothing"`, `"I agree to the terms"`}},
-		"select":           {"/pages/fields", func(p *browser.Page) { p.Select("Country", "Narnia") }, []string{`has no option "Narnia"`, `"Denmark"`}},
-		"select in divs":   {"/pages/fields", func(p *browser.Page) { p.Select("Plan", "Gold") }, []string{`there's no option "Gold"`, `"Pro Max"`}},
-		"attach":           {"/pages/fields", func(p *browser.Page) { p.Attach("Avatar", "missing.png") }, []string{"missing.png"}},
-		"within":           {"/pages/clicks", func(p *browser.Page) { p.Within("#post-9", func(*browser.Page) {}) }, []string{`"#post-9" isn't on the page`}},
-		"see":              {"/", func(p *browser.Page) { p.AssertSee("Goodbye") }, []string{`the page doesn't say "Goodbye"`, "It says: Welcome"}},
-		"see hidden":       {"/pages/clicks", func(p *browser.Page) { p.AssertSee("Secret") }, []string{`the page doesn't say "Secret"`}},
-		"see elsewhere":    {"/pages/clicks", func(p *browser.Page) { p.Within("#post-1", func(p *browser.Page) { p.AssertSee("Second post") }) }, []string{`It says: First post Delete`}},
-		"don't see":        {"/", func(p *browser.Page) { p.AssertDontSee("Welcome") }, []string{`the page says "Welcome"`}},
-		"see in":           {"/", func(p *browser.Page) { p.AssertSeeIn("h1", "Bye") }, []string{`"h1" doesn't say "Bye"`}},
-		"path":             {"/", func(p *browser.Page) { p.AssertPathIs("/home") }, []string{`the page is "/", not "/home"`}},
-		"title":            {"/", func(p *browser.Page) { p.AssertTitle("Away") }, []string{`the title is "Home", not "Away"`}},
-		"visible":          {"/", func(p *browser.Page) { p.AssertVisible("h2") }, []string{`"h2" isn't on the page`}},
-		"missing":          {"/", func(p *browser.Page) { p.AssertMissing("h1") }, []string{`"h1" is on the page`}},
-		"a bad selector":   {"/", func(p *browser.Page) { p.AssertMissing("h1[") }, []string{`"h1[" isn't a CSS selector`}},
-		"count":            {"/pages/clicks", func(p *browser.Page) { p.AssertCount(".card", 3) }, []string{`there are 2 of ".card" on the page, not 3`}},
-		"value":            {"/pages/fields", func(p *browser.Page) { p.AssertValue("Locked", "yes") }, []string{`has "no", not "yes"`}},
-		"checked":          {"/pages/fields", func(p *browser.Page) { p.AssertChecked("I agree to the terms") }, []string{`is not checked`}},
-		"not checked":      {"/pages/fields", func(p *browser.Page) { p.AssertNotChecked("Send me updates") }, []string{`is checked`}},
-		"enabled":          {"/pages/fields", func(p *browser.Page) { p.AssertEnabled("Publish") }, []string{`"Publish" is disabled`}},
-		"disabled":         {"/pages/fields", func(p *browser.Page) { p.AssertDisabled("Save") }, []string{`"Save" is enabled`}},
-		"a server error":   {"/broken", func(p *browser.Page) { p.AssertSee("Printed") }, []string{"Server error: GET /broken: the printer is on fire"}},
-		"JavaScript":       {"/pages/clicks", func(p *browser.Page) { p.Press("Break").AssertNoJavaScriptErrors() }, []string{"nothing is not defined"}},
-		"an open dialog":   {"/pages/clicks", func(p *browser.Page) { p.Press("Ask").AssertSee("All") }, []string{`the page is showing the confirm "Sure?"`, "AcceptDialog"}},
-		"a missing script": {"/", func(p *browser.Page) { p.Script("nope()") }, []string{"nope is not defined"}},
+		"press":                {"/register", func(p *browser.Page) { p.Press("Register") }, []string{`couldn't press "Register": there's no button "Register"`, `The page has: "Sign up"`, "/register", "Screenshot:"}},
+		"press a link":         {"/pages/second", func(p *browser.Page) { p.Press("Back to clicks") }, []string{`there's no button`, "There are none on the page."}},
+		"press disabled":       {"/pages/fields", func(p *browser.Page) { p.Press("Publish") }, []string{`can't be clicked: it's disabled`}},
+		"press covered":        {"/pages/clicks", func(p *browser.Page) { p.Press("Covered") }, []string{`can't be clicked: <div id="overlay"> is covering it`}},
+		"press hidden":         {"/pages/clicks", func(p *browser.Page) { p.Press("Secret") }, []string{`there's no button "Secret"`}},
+		"click":                {"/pages/second", func(p *browser.Page) { p.Click("Nowhere") }, []string{`there's no link or button "Nowhere"`, `"Back to clicks"`}},
+		"fill":                 {"/register", func(p *browser.Page) { p.Fill("Phone", "1") }, []string{`couldn't fill "Phone": there's no field "Phone"`, `The page has: "Name", "Email", "Password"`}},
+		"fill disabled":        {"/pages/fields", func(p *browser.Page) { p.Fill("Locked", "1") }, []string{`can't be filled: it's disabled`}},
+		"fill read-only":       {"/pages/fields", func(p *browser.Page) { p.Fill("Read only", "1") }, []string{`can't be filled: it's read-only`}},
+		"fill a checkbox":      {"/pages/fields", func(p *browser.Page) { p.Fill("I agree to the terms", "1") }, []string{`which is checked rather than filled`}},
+		"fill a list":          {"/pages/fields", func(p *browser.Page) { p.Fill("Country", "Denmark") }, []string{`choose an option with select instead`}},
+		"fill a file":          {"/pages/fields", func(p *browser.Page) { p.Fill("Avatar", "x") }, []string{"use attach instead"}},
+		"fill a bad date":      {"/pages/fields", func(p *browser.Page) { p.Fill("Born on", "June") }, []string{`"June" isn't a date`}},
+		"fill in a fieldset":   {"/pages/fields", func(p *browser.Page) { p.Fill("Coupon", "1") }, []string{`the field "Coupon" can't be filled: it's disabled`}},
+		"press in a fieldset":  {"/pages/fields", func(p *browser.Page) { p.Press("Apply") }, []string{`the button "Apply" can't be clicked: it's disabled`}},
+		"check in a fieldset":  {"/pages/fields", func(p *browser.Page) { p.Check("Gift wrap") }, []string{`"Gift wrap" can't be clicked: it's disabled`}},
+		"select in a fieldset": {"/pages/fields", func(p *browser.Page) { p.Select("Delivery", "Express") }, []string{`the list "Delivery" can't be changed: it's disabled`}},
+		"select disabled":      {"/pages/fields", func(p *browser.Page) { p.Select("Country", "Atlantis") }, []string{`the option "Atlantis" can't be chosen: it's disabled`}},
+		"select nothing":       {"/pages/fields", func(p *browser.Page) { p.Select("City", "Aarhus") }, []string{`there's no list "City"`, `The page has: "Country", "Skills"`}},
+		"uncheck":              {"/pages/fields", func(p *browser.Page) { p.Uncheck("Nothing") }, []string{`there's no checkbox, radio or switch "Nothing"`}},
+		"uncheck a radio":      {"/pages/fields", func(p *browser.Page) { p.Check("Large").Uncheck("Large") }, []string{`"Large" is a radio button, so check another one instead`}},
+		"keys":                 {"/pages/fields", func(p *browser.Page) { p.Keys("Nothing", "1") }, []string{`there's no element "Nothing"`, `"Email address"`}},
+		"keys disabled":        {"/pages/fields", func(p *browser.Page) { p.Keys("Locked", "1") }, []string{`"Locked" can't be typed into: it's disabled`}},
+		"attach disabled":      {"/pages/fields", func(p *browser.Page) { p.Attach("Contract", "go.mod") }, []string{`the file field "Contract" can't be used: it's disabled`}},
+		"attach a folder":      {"/pages/fields", func(p *browser.Page) { p.Attach("Avatar", ".") }, []string{"there's no file at"}},
+		"a bad within":         {"/", func(p *browser.Page) { p.Within("h1[", func(*browser.Page) {}) }, []string{`"h1[" isn't a CSS selector`}},
+		"a bad see in":         {"/", func(p *browser.Page) { p.AssertSeeIn("h1[", "Welcome") }, []string{`"h1[" isn't a CSS selector`}},
+		"a bad text":           {"/", func(p *browser.Page) { p.Text("h1[") }, []string{`"h1[" isn't a CSS selector`}},
+		"text":                 {"/", func(p *browser.Page) { p.Text("h2") }, []string{`"h2" isn't on the page`}},
+		"enabled nothing":      {"/register", func(p *browser.Page) { p.AssertEnabled("Register") }, []string{`there's no field or button "Register"`, `"Name", "Email", "Password", "Sign up"`}},
+		"check":                {"/pages/fields", func(p *browser.Page) { p.Check("Nothing") }, []string{`there's no checkbox, radio or switch "Nothing"`, `"I agree to the terms"`}},
+		"select":               {"/pages/fields", func(p *browser.Page) { p.Select("Country", "Narnia") }, []string{`has no option "Narnia"`, `"Denmark"`}},
+		"select in divs":       {"/pages/fields", func(p *browser.Page) { p.Select("Plan", "Gold") }, []string{`there's no option "Gold"`, `"Pro Max"`}},
+		"attach":               {"/pages/fields", func(p *browser.Page) { p.Attach("Avatar", "missing.png") }, []string{"there's no file at", "missing.png"}},
+		"within":               {"/pages/clicks", func(p *browser.Page) { p.Within("#post-9", func(*browser.Page) {}) }, []string{`"#post-9" isn't on the page`}},
+		"see":                  {"/", func(p *browser.Page) { p.AssertSee("Goodbye") }, []string{`the page doesn't say "Goodbye"`, "It says: Welcome"}},
+		"see hidden":           {"/pages/clicks", func(p *browser.Page) { p.AssertSee("Secret") }, []string{`the page doesn't say "Secret"`}},
+		"see elsewhere":        {"/pages/clicks", func(p *browser.Page) { p.Within("#post-1", func(p *browser.Page) { p.AssertSee("Second post") }) }, []string{`It says: First post Delete`}},
+		"don't see":            {"/", func(p *browser.Page) { p.AssertDontSee("Welcome") }, []string{`the page says "Welcome"`}},
+		"see in":               {"/", func(p *browser.Page) { p.AssertSeeIn("h1", "Bye") }, []string{`"h1" doesn't say "Bye"`}},
+		"path":                 {"/", func(p *browser.Page) { p.AssertPathIs("/home") }, []string{`the page is "/", not "/home"`}},
+		"title":                {"/", func(p *browser.Page) { p.AssertTitle("Away") }, []string{`the title is "Home", not "Away"`}},
+		"visible":              {"/", func(p *browser.Page) { p.AssertVisible("h2") }, []string{`"h2" isn't on the page`}},
+		"missing":              {"/", func(p *browser.Page) { p.AssertMissing("h1") }, []string{`"h1" is on the page`}},
+		"a bad selector":       {"/", func(p *browser.Page) { p.AssertMissing("h1[") }, []string{`"h1[" isn't a CSS selector`}},
+		"count":                {"/pages/clicks", func(p *browser.Page) { p.AssertCount(".card", 3) }, []string{`there are 2 of ".card" on the page, not 3`}},
+		"value":                {"/pages/fields", func(p *browser.Page) { p.AssertValue("Locked", "yes") }, []string{`has "no", not "yes"`}},
+		"checked":              {"/pages/fields", func(p *browser.Page) { p.AssertChecked("I agree to the terms") }, []string{`is not checked`}},
+		"not checked":          {"/pages/fields", func(p *browser.Page) { p.AssertNotChecked("Send me updates") }, []string{`is checked`}},
+		"enabled":              {"/pages/fields", func(p *browser.Page) { p.AssertEnabled("Publish") }, []string{`"Publish" is disabled`}},
+		"disabled":             {"/pages/fields", func(p *browser.Page) { p.AssertDisabled("Save") }, []string{`"Save" is enabled`}},
+		"a server error":       {"/broken", func(p *browser.Page) { p.AssertSee("Printed") }, []string{"Server error: GET /broken: the printer is on fire"}},
+		"JavaScript":           {"/pages/clicks", func(p *browser.Page) { p.Press("Break").AssertNoJavaScriptErrors() }, []string{"nothing is not defined"}},
+		"an open dialog":       {"/pages/clicks", func(p *browser.Page) { p.Press("Ask").AssertSee("All") }, []string{`the page is showing the confirm "Sure?"`, "AcceptDialog"}},
+		"a missing script":     {"/", func(p *browser.Page) { p.Script("nope()") }, []string{"nope is not defined"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
