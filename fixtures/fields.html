@@ -24,7 +24,8 @@
         <section><label>Age <input name="age" type="number"></label></section>
         <section><span id="notes-label">Notes</span> <div aria-labelledby="notes-label" contenteditable="true" data-name="notes">Draft</div></section>
 
-        <section><label>Country <select name="country"><option value="">Choose…</option><option value="dk">Denmark</option><option value="uk">United Kingdom</option></select></label></section>
+        <section><label>Country code <input name="country_code" value="45"></label></section>
+        <section><label>Country <select name="country"><option value="">Choose…</option><option value="dk">Denmark</option><option value="uk">United Kingdom</option><option disabled>Atlantis</option></select></label></section>
         <section><label>Skills <select name="skills" multiple><option>PHP</option><option>Go</option><option>Rust</option></select></label></section>
         <section>
             <span id="plan-label">Plan</span>
@@ -43,6 +44,14 @@
 
         <section><label>Locked <input name="locked" disabled value="no"></label></section>
         <section><label>Read only <input name="readonly" readonly value="no"></label></section>
+        <section><label>Contract <input type="file" name="contract" disabled></label></section>
+        <fieldset id="extras" disabled>
+            <label>Coupon <input name="coupon"></label>
+            <label>Delivery <select name="delivery"><option>Standard</option><option>Express</option></select></label>
+            <label><input type="checkbox" name="gift" class="sr-only"><span class="box"></span> Gift wrap</label>
+            <button type="button" onclick="this.textContent = 'Applied'">Apply</button>
+        </fieldset>
+        <section><button type="button" onclick="setTimeout(() => $('#extras').disabled = false, 300)">Add extras</button></section>
         <section><button id="submit">Save</button> <button type="button" disabled>Publish</button></section>
     </form>
 

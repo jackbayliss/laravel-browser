@@ -41,32 +41,57 @@ Behind the scenes, [browser-driver](https://github.com/jackbayliss/browser-drive
 
 > Laravel Browser is a community package. It isn't made or endorsed by Laravel.
 
-## Installation
+## Getting started
 
-You'll need Google Chrome, and Go 1.27 or Rust 1.99 (or newer).
+You'll need Google Chrome, and Go 1.27 or Rust 1.99 (or newer). There's nothing to configure: install it, write a test, and run it.
 
-**Laravel Go**
+### Laravel Go
+
+Install the package:
 
 ```shell
 go get github.com/jackbayliss/laravel-browser/go
 ```
 
+Then create `tests/feature/browser_test.go`, and run `go test ./...`:
+
 ```go
-import browser "github.com/jackbayliss/laravel-browser/go"
+package feature_test
+
+import (
+	"testing"
+
+	browser "github.com/jackbayliss/laravel-browser/go"
+
+	"app/tests"
+)
+
+func TestTheWelcomePage(t *testing.T) {
+	browser.Visit(t, tests.New(t), "/").AssertSee("Let's get started")
+}
 ```
 
-**Laravel Rust**
+### Laravel Rust
+
+Install the crate:
 
 ```shell
-cargo add --dev --git https://github.com/jackbayliss/laravel-browser
+cargo add --dev laravel-browser
 ```
+
+Then create `tests/browser.rs`, and run `cargo test`:
 
 ```rust
 use laravel::testing::prelude::*;
 use laravel_browser::Visit;
+
+#[laravel::test]
+async fn the_welcome_page(app: Application) {
+    app.visit("/").assert_see("Let's get started").await;
+}
 ```
 
-Now run your tests as usual, with `go test ./...` or `cargo test`. The first run downloads browser-driver for you, so it takes a little longer.
+The first run downloads browser-driver for you, so it takes a little longer.
 
 > [!TIP]
 > Does your app use Vite? Run `npm run build` first, so there are assets for the browser to load.
@@ -119,7 +144,7 @@ app.visit("/dashboard").acting_as(&user).assert_see("Hello, Taylor").await;
 
 ## Testing Inertia and JavaScript pages
 
-There's nothing special to do. Buttons that appear late, pages that change without reloading, and lists that fill in after a request are all waited for, for up to five seconds. You never have to guess how long to sleep.
+There's nothing special to do. Buttons that appear late or start out disabled, pages that change without reloading, and lists that fill in after a request are all waited for, for up to five seconds. You never have to guess how long to sleep.
 
 Waiting on something slower, like a report or an AI response? Give it more time:
 
@@ -173,7 +198,7 @@ HEADED=1 cargo test guests_can_sign_up
 | `Fill("Title", "Hello")` | `fill("Title", "Hello")` | Fills in a field |
 | `Keys("Search", "go", "{enter}")` | `keys("Search", ["go", "{enter}"])` | Types one key at a time |
 | `Check("Remember me")` | `check("Remember me")` | Ticks a checkbox, flips a switch on, or picks a radio button |
-| `Uncheck("Remember me")` | `uncheck("Remember me")` | Unticks a checkbox, or flips a switch off |
+| `Uncheck("Remember me")` | `uncheck("Remember me")` | Unticks a checkbox, or flips a switch off. For a radio button, check another one |
 | `Select("Country", "Denmark")` | `select("Country", "Denmark")` | Picks from a dropdown |
 | `Attach("Avatar", "me.png")` | `attach("Avatar", "me.png")` | Uploads a file |
 | `Attach("Photos", "a.png", "b.png")` | `attach_many("Photos", ["a.png", "b.png"])` | Uploads several files |
@@ -213,6 +238,10 @@ Need something that isn't here? `Text`, `URL`, and `Script` (`text`, `url`, and 
 
 No, Laravel Dusk is a PHP package. Laravel Browser gives you the same kind of browser tests, written in Go or Rust, right next to the rest of your test suite.
 
+### Can I use this with Laravel for PHP?
+
+You don't need to. [browser-driver](https://github.com/jackbayliss/browser-driver) has its own PHP package, which runs the Laravel Dusk and Pest browser tests you already have.
+
 ### Do I need Playwright, Selenium, or ChromeDriver?
 
 No. All you need is Google Chrome. There's no Node.js test runner, no Selenium server, and no ChromeDriver version to keep in step with your browser.
@@ -227,7 +256,6 @@ Yes. GitHub's Ubuntu, Windows, and macOS runners come with Chrome, so `go test .
 
 ## Good to know
 
-- **Pages that take over five seconds to load** still time out, even with `WaitUpTo`, until the next browser-driver release. Waiting for something to appear on a page that has already loaded isn't affected.
 - **Server-sent events in Laravel Go** reach the browser all at once when the response finishes, rather than one by one.
 - **Logging out** has no effect while a test uses `ActingAs` or `acting_as`, because they log the user in on every request. To test logging out, sign in through your own login form first.
 - **Links that open a new tab** open in the same one, so your test can carry on there. A tab that JavaScript opens by itself can't be tested yet.

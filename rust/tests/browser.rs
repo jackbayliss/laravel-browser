@@ -9,7 +9,7 @@ use futures_util::FutureExt;
 use laravel::axum;
 use laravel::model::create;
 use laravel::testing::prelude::*;
-use laravel_browser::{Page, Visit};
+use laravel_browser::Visit;
 
 use crate::app::{Note, User, create as application};
 
@@ -179,7 +179,7 @@ async fn checking_and_choosing(app: Application) {
         .check("Notifications") // a button that acts as a switch
         .assert_checked("Notifications")
         .select("Country", "Denmark")
-        .assert_value("Country", "Denmark")
+        .assert_value("Country", "Denmark") // not "Country code"
         .assert_value("Country", "dk")
         .select("country", "uk")
         .assert_value("Country", "United Kingdom")
@@ -200,6 +200,23 @@ async fn checking_and_choosing(app: Application) {
         .script("[...document.querySelector('[name=skills]').selectedOptions].map((o) => o.text)")
         .await;
     assert_eq!(skills, json!(["Go", "Rust"]));
+}
+
+/// A fieldset turns off everything in it, so each step waits for it to be turned on.
+#[laravel::test(app = application)]
+async fn a_fieldset_thats_enabled_late(app: Application) {
+    let page = app.visit("/pages/fields").await;
+
+    for steps in [
+        page.fill("Coupon", "LARACON").assert_value("Coupon", "LARACON"),
+        page.keys("Coupon", ["LARACON"]).assert_value("Coupon", "LARACON"),
+        page.select("Delivery", "Express").assert_value("Delivery", "Express"),
+        page.check("Gift wrap").assert_checked("Gift wrap"),
+        page.press("Apply").assert_see_in("#extras", "Applied"),
+    ] {
+        page.refresh().assert_disabled("Coupon").press("Add extras").await;
+        steps.await;
+    }
 }
 
 #[laravel::test(app = application)]
@@ -290,6 +307,16 @@ async fn a_new_tab_opens_in_this_one(app: Application) {
 }
 
 #[laravel::test(app = application)]
+async fn visiting_a_path_with_a_url_in_it(app: Application) {
+    app.visit("/pages/second?next=https://laravel.com")
+        .assert_path_is("/pages/second?next=https://laravel.com")
+        .visit("pages/second?next=https://laravel.com/docs#top")
+        .assert_path_is("/pages/second?next=https://laravel.com/docs")
+        .assert_see("Second page")
+        .await;
+}
+
+#[laravel::test(app = application)]
 async fn visiting_a_section_loads_the_page(app: Application) {
     let page = app.visit("/pages/clicks#first").await;
 
@@ -349,6 +376,30 @@ async fn waiting_longer_for_a_slow_page(app: Application) {
     );
 }
 
+#[laravel::test(app = application)]
+async fn waiting_longer_for_a_page_to_load(app: Application) -> laravel::Result<()> {
+    let router = axum::Router::new()
+        .route(
+            "/",
+            axum::routing::get(async || axum::response::Html(r#"<h1>Worth the wait</h1><img src="/image">"#)),
+        )
+        .route(
+            "/image",
+            axum::routing::get(async || tokio::time::sleep(Duration::from_secs(6)).await),
+        );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
+    let url = format!("http://{}", listener.local_addr()?);
+    tokio::spawn(async move { axum::serve(listener, router).await });
+
+    app.visit("/")
+        .wait_up_to(1.minutes())
+        .visit(url)
+        .assert_see("Worth the wait")
+        .await;
+
+    Ok(())
+}
+
 /// The server counts what it's sent, so a click that's made twice can't go unseen.
 #[laravel::test(app = application)]
 async fn a_click_that_times_out_isnt_made_again(app: Application) -> laravel::Result<()> {
@@ -377,6 +428,17 @@ async fn a_click_that_times_out_isnt_made_again(app: Application) -> laravel::Re
     assert_eq!(saves.load(Ordering::Relaxed), 1, "the form was sent more than once");
 
     Ok(())
+}
+
+/// The driver hands the same few pages from test to test, and each has to run its scripts.
+#[laravel::test(app = application)]
+async fn a_page_thats_used_again_runs_its_javascript(app: Application) {
+    for _ in 0..25 {
+        let page = app.visit("/pages/fields").await;
+        let missing = page.script("document.querySelector('#form').onsubmit === null").await;
+
+        assert_eq!(missing, false, "the page loaded without its JavaScript");
+    }
 }
 
 #[laravel::test(app = application)]
@@ -446,7 +508,7 @@ async fn steps_dont_wait_longer_than_they_need(app: Application) {
 }
 
 /// The message that steps which should fail panic with.
-async fn failure_of(steps: impl Future<Output = Page>) -> String {
+async fn failure_of<T: std::fmt::Debug>(steps: impl Future<Output = T>) -> String {
     let panic = AssertUnwindSafe(steps)
         .catch_unwind()
         .await
@@ -484,31 +546,68 @@ failures! {
     click: "/pages/second".click("Nowhere") => ["there's no link or button \"Nowhere\"", "\"Back to clicks\""],
     fill: "/register".fill("Phone", "1") => ["there's no field \"Phone\"", "The page has: \"Name\", \"Email\", \"Password\""],
     fill_disabled: "/pages/fields".fill("Locked", "1") => ["can't be filled: it's disabled"],
+    fill_read_only: "/pages/fields".fill("Read only", "1") => ["can't be filled: it's read-only"],
+    fill_in_a_fieldset: "/pages/fields".fill("Coupon", "1") => ["the field \"Coupon\" can't be filled: it's disabled"],
+    fill_a_checkbox: "/pages/fields".fill("I agree to the terms", "1") => ["which is checked rather than filled"],
+    fill_a_file: "/pages/fields".fill("Avatar", "x") => ["use attach instead"],
     fill_a_list: "/pages/fields".fill("Country", "Denmark") => ["choose an option with select instead"],
     fill_a_bad_date: "/pages/fields".fill("Born on", "June") => ["\"June\" isn't a date"],
     check: "/pages/fields".check("Nothing") => ["there's no checkbox, radio or switch \"Nothing\"", "\"I agree to the terms\""],
+    press_in_a_fieldset: "/pages/fields".press("Apply") => ["the button \"Apply\" can't be clicked: it's disabled"],
+    check_in_a_fieldset: "/pages/fields".check("Gift wrap") => ["\"Gift wrap\" can't be clicked: it's disabled"],
+    uncheck: "/pages/fields".uncheck("Nothing") => ["there's no checkbox, radio or switch \"Nothing\""],
+    uncheck_a_radio: "/pages/fields".check("Large").uncheck("Large") => ["\"Large\" is a radio button, so check another one instead"],
+    keys: "/pages/fields".keys("Nothing", ["1"]) => ["there's no element \"Nothing\"", "\"Email address\""],
+    keys_disabled: "/pages/fields".keys("Locked", ["1"]) => ["\"Locked\" can't be typed into: it's disabled"],
+    select_in_a_fieldset: "/pages/fields".select("Delivery", "Express") => ["the list \"Delivery\" can't be changed: it's disabled"],
+    select_disabled: "/pages/fields".select("Country", "Atlantis") => ["the option \"Atlantis\" can't be chosen: it's disabled"],
+    select_nothing: "/pages/fields".select("City", "Aarhus") => ["there's no list \"City\"", "The page has: \"Country\", \"Skills\""],
     select: "/pages/fields".select("Country", "Narnia") => ["has no option \"Narnia\"", "\"Denmark\""],
     select_in_divs: "/pages/fields".select("Plan", "Gold") => ["there's no option \"Gold\"", "\"Pro Max\""],
     attach: "/pages/fields".attach("Avatar", "missing.png") => ["there's no file at", "missing.png"],
+    attach_disabled: "/pages/fields".attach("Contract", "Cargo.toml") => ["the file field \"Contract\" can't be used: it's disabled"],
+    attach_a_folder: "/pages/fields".attach("Avatar", "src") => ["there's no file at"],
     attach_many: "/pages/fields".attach_many("Photos", ["Cargo.toml", "missing.png"]) => ["couldn't attach files to \"Photos\"", "missing.png"],
     within: "/pages/clicks".within("#post-9", |post| post) => ["\"#post-9\" isn't on the page"],
+    a_bad_within: "/".within("h1[", |page| page) => ["\"h1[\" isn't a CSS selector"],
     see: "/".assert_see("Goodbye") => ["the page doesn't say \"Goodbye\"", "It says: Welcome"],
+    see_hidden: "/pages/clicks".assert_see("Secret") => ["the page doesn't say \"Secret\""],
     see_elsewhere: "/pages/clicks".within("#post-1", |post| post.assert_see("Second post")) => ["It says: First post Delete"],
     dont_see: "/".assert_dont_see("Welcome") => ["the page says \"Welcome\""],
     see_in: "/".assert_see_in("h1", "Bye") => ["\"h1\" doesn't say \"Bye\""],
+    a_bad_see_in: "/".assert_see_in("h1[", "Welcome") => ["\"h1[\" isn't a CSS selector"],
     path: "/".assert_path_is("/home") => ["the page is \"/\", not \"/home\""],
     title: "/".assert_title("Away") => ["the title is \"Home\", not \"Away\""],
     visible: "/".assert_visible("h2") => ["\"h2\" isn't on the page"],
     missing: "/".assert_missing("h1") => ["\"h1\" is on the page"],
+    a_bad_selector: "/".assert_missing("h1[") => ["\"h1[\" isn't a CSS selector"],
     count: "/pages/clicks".assert_count(".card", 3usize) => ["there are 2 of \".card\" on the page, not 3"],
     value: "/pages/fields".assert_value("Locked", "yes") => ["has \"no\", not \"yes\""],
     checked: "/pages/fields".assert_checked("I agree to the terms") => ["is not checked"],
     not_checked: "/pages/fields".assert_not_checked("Send me updates") => ["is checked"],
     enabled: "/pages/fields".assert_enabled("Publish") => ["\"Publish\" is disabled"],
+    enabled_nothing: "/register".assert_enabled("Register") => ["there's no field or button \"Register\"", "\"Name\", \"Email\", \"Password\", \"Sign up\""],
     disabled: "/pages/fields".assert_disabled("Save") => ["\"Save\" is enabled"],
     a_server_error: "/broken".assert_see("Printed") => ["Server error: GET /broken: the printer is on fire"],
     javascript: "/pages/clicks".press("Break").assert_no_javascript_errors() => ["nothing is not defined"],
     an_open_dialog: "/pages/clicks".press("Ask").assert_see("All") => ["the page is showing the confirm \"Sure?\"", "accept_dialog"],
+}
+
+/// These give a value rather than a page, so they're checked apart from the steps.
+#[laravel::test(app = application)]
+async fn reading_the_page_fails_like_a_step(app: Application) {
+    let page = app.visit("/").wait_up_to(100.milliseconds()).await;
+
+    for (selector, want) in [
+        ("h2", "\"h2\" isn't on the page"),
+        ("h1[", "\"h1[\" isn't a CSS selector"),
+    ] {
+        let failure = failure_of(page.text(selector)).await;
+        assert!(failure.contains(want), "{failure}");
+    }
+
+    let failure = failure_of(page.script("nope()")).await;
+    assert!(failure.contains("nope is not defined"), "{failure}");
 }
 
 #[laravel::test(app = application)]

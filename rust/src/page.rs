@@ -199,7 +199,8 @@ steps! {
         { let field: &String = &field; format!("check {field:?}") } =>
             Action::Act { find: "toggle", args: json!([field, true]), command: "click", payload: Value::Null }
     }
-    /// Turn off a checkbox or switch, named by its label.
+    /// Turn off a checkbox or switch, named by its label. A radio button only turns off when another
+    /// is chosen, so `check` that one instead.
     fn uncheck(field: impl Into<String>) {
         { let field: &String = &field; format!("uncheck {field:?}") } =>
             Action::Act { find: "toggle", args: json!([field, false]), command: "click", payload: Value::Null }
@@ -320,6 +321,13 @@ steps! {
     }
     /// Assert that nothing has gone wrong in the page's JavaScript so far.
     fn assert_no_javascript_errors() { "run without JavaScript errors".to_owned() => Action::NoJavaScriptErrors }
+}
+
+/// Whether `path` is a full URL, rather than a path with one in its query string, such as
+/// `/login?next=https://laravel.com`.
+fn is_url(path: &str) -> bool {
+    path.split_once("://")
+        .is_some_and(|(scheme, _)| !scheme.contains(['/', '?', '#']))
 }
 
 fn resize(width: u32, height: u32, mobile: bool) -> Action {
@@ -547,7 +555,7 @@ impl Page {
 
         match &step.action {
             Action::Visit(path) => {
-                let url = if path.contains("://") {
+                let url = if is_url(path) {
                     path.clone()
                 } else {
                     format!("{}/{}", self.tab.server.url, path.trim_start_matches('/'))

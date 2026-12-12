@@ -32,6 +32,9 @@
         return rect.width > 0 && rect.height > 0 && el.checkVisibility({ visibilityProperty: true });
     };
 
+    // Disabled by itself, or by the fieldset it's in.
+    const isDisabled = (el) => el.matches(':disabled');
+
     const queryAll = (root, selector) => {
         try {
             return [...root.querySelectorAll(selector)];
@@ -81,9 +84,21 @@
         ...[...el.querySelectorAll('img[alt], svg title')].map((icon) => icon.getAttribute?.('alt') ?? icon.textContent),
     ].filter((name) => tidy(name) !== '');
 
+    // A label's own words, without the options of a list it's wrapped around.
+    const wordsOf = (label) => {
+        if (!label.querySelector('select')) {
+            return label.innerText || label.textContent;
+        }
+
+        const copy = label.cloneNode(true);
+        copy.querySelectorAll('select').forEach((list) => list.remove());
+
+        return copy.textContent;
+    };
+
     // What's written next to a field, without the "*" or ":" that often follows it.
     const labelsOf = (el) => [
-        ...[...(el.labels ?? [])].map((label) => label.innerText || label.textContent),
+        ...[...(el.labels ?? [])].map(wordsOf),
         ...(el.getAttribute('aria-labelledby') ?? '').split(/\s+/).filter(Boolean).map((id) => document.getElementById(id)?.textContent),
         el.getAttribute('aria-label'),
     ].map((label) => tidy(label).replace(/\s*[*:]+$/, '')).filter((label) => label !== '');
@@ -226,7 +241,7 @@
 
     // Why an element that's there can't be used.
     const blockedBy = (el) => {
-        if (el.disabled || el.getAttribute('aria-disabled') === 'true') return "it's disabled";
+        if (isDisabled(el) || el.getAttribute('aria-disabled') === 'true') return "it's disabled";
         if (el.readOnly) return "it's read-only";
         if (!isVisible(el)) return "it's hidden";
 
@@ -236,7 +251,11 @@
         return top && top !== el && !el.contains(top) ? `${describe(top)} is covering it` : 'it never stopped moving';
     };
 
-    const missingScope = () => failed(`${quote(scopes.join(' '))} isn't on the page`);
+    const missingScope = () => {
+        const typo = scopes.find((scope) => !isSelector(css(scope)));
+
+        return failed(typo ? `${quote(typo)} isn't a CSS selector` : `${quote(scopes.join(' '))} isn't on the page`);
+    };
 
     const missing = (what, name, seen) => root() ? failed(`there's no ${what} ${quote(name)}`, seen) : missingScope();
 
@@ -254,13 +273,22 @@
         }
     };
 
+    // Waits for an element that isn't disabled.
+    const usable = (lookup) => until(() => {
+        const el = lookup();
+
+        return el && !isDisabled(el) && el;
+    });
+
     // Waits for an element that can be clicked. One that's swapped for a new copy while it's being
     // checked, as a page rendering again does, is looked up again.
     const clickable = async (lookup, what, name, seen) => {
         let el = null;
 
-        while (performance.now() < deadline) {
-            el = await until(lookup);
+        // Each look takes longer than the last, so a machine that's slow to draw still gets to see
+        // the element come to rest.
+        for (let patience = 250; performance.now() < deadline; patience *= 2) {
+            el = await usable(lookup);
 
             if (!el) {
                 break;
@@ -269,7 +297,7 @@
             const handle = handleOf(el);
 
             try {
-                await driver.point(handle, Math.min(250, Math.max(deadline - performance.now(), 1)));
+                await driver.point(handle, Math.min(patience, Math.max(deadline - performance.now(), 1)));
                 stayInTab(el);
 
                 return ok(handle);
@@ -278,12 +306,19 @@
             }
         }
 
+        el ??= lookup();
+
         return el ? failed(`the ${what} ${quote(name)} can't be clicked: ${blockedBy(el)}`) : missing(what, name, seen());
     };
 
     const isOn = (el) => el instanceof HTMLInputElement ? el.checked : el.getAttribute('aria-checked') === 'true';
 
-    const editable = (el) => !el.disabled && !el.readOnly && isVisible(el);
+    const isRadio = (el) => el.type === 'radio' || el.getAttribute('role') === 'radio';
+
+    const editable = (el) => !isDisabled(el) && !el.readOnly && isVisible(el);
+
+    const optionsOf = (list) => [...(list.options ?? [])];
+    const choiceIn = (list, option) => optionsOf(list).find((o) => same(o.text, option)) ?? optionsOf(list).find((o) => o.value === option);
 
     const textOf = (el) => tidy(el.innerText ?? el.textContent);
 
@@ -386,44 +421,51 @@
                 return ok(null);
             }
 
+            if (!on && isRadio(el)) {
+                return failed(`${quote(name)} is a radio button, so check another one instead`);
+            }
+
             return clickable(() => {
                 const el = find('field', name, TOGGLES);
-                const rect = el?.getBoundingClientRect();
+
+                if (!el || isDisabled(el)) {
+                    return el;
+                }
 
                 // A field too small to see has a label that does its clicking.
-                return !el ? null : isVisible(el) && rect.width > 2 ? el : [...(el.labels ?? [])].find(isVisible) ?? null;
+                return isVisible(el) && el.getBoundingClientRect().width > 2 ? el : [...(el.labels ?? [])].find(isVisible) ?? null;
             }, 'checkbox, radio or switch', name, () => seenOf.field(TOGGLES));
         },
 
         // Chooses from a native select here, or says what to click to open one that's made of divs.
         async select(name, option) {
-            const el = await until(() => {
-                const el = find('field', name, 'select, [role=combobox], [aria-haspopup=listbox]');
+            const lists = 'select, [role=combobox], [aria-haspopup=listbox]';
 
-                return el && (!(el instanceof HTMLSelectElement) || [...el.options].some((o) => same(o.text, option) || o.value === option)) && !el.disabled && el;
+            const el = await usable(() => {
+                const el = find('field', name, lists);
+
+                if (!(el instanceof HTMLSelectElement)) return el;
+
+                const choice = choiceIn(el, option);
+
+                return choice && !isDisabled(choice) ? el : null;
             });
 
             if (!el) {
-                const there = find('field', name, 'select, [role=combobox], [aria-haspopup=listbox]');
+                const there = find('field', name, lists);
 
-                if (there?.disabled) return failed(`the list ${quote(name)} can't be changed: it's disabled`);
+                if (!there) return missing('list', name, seenOf.field(lists));
+                if (isDisabled(there)) return failed(`the list ${quote(name)} can't be changed: it's disabled`);
+                if (choiceIn(there, option)) return failed(`the option ${quote(option)} can't be chosen: it's disabled`);
 
-                return there
-                    ? failed(`the list ${quote(name)} has no option ${quote(option)}`, uniq([...there.options].map((o) => o.text)))
-                    : missing('list', name, seenOf.field('select, [role=combobox], [aria-haspopup=listbox]'));
+                return failed(`the list ${quote(name)} has no option ${quote(option)}`, uniq(optionsOf(there).map((o) => o.text)));
             }
 
             if (!(el instanceof HTMLSelectElement)) {
                 return clickable(() => find('field', name, '[role=combobox], [aria-haspopup=listbox]'), 'list', name, () => []);
             }
 
-            const choice = [...el.options].find((o) => same(o.text, option)) ?? [...el.options].find((o) => o.value === option);
-
-            if (el.multiple) {
-                choice.selected = true;
-            } else {
-                el.value = choice.value;
-            }
+            choiceIn(el, option).selected = true;
 
             el.dispatchEvent(new Event('input', { bubbles: true }));
             el.dispatchEvent(new Event('change', { bubbles: true }));
@@ -443,15 +485,25 @@
         },
 
         async file(name) {
-            const el = await until(() => find('field', name, 'input[type=file]'));
+            const lookup = () => find('field', name, 'input[type=file]');
+            const el = await usable(lookup);
 
-            return el ? ok(handleOf(el)) : missing('file field', name, seenOf.field('input[type=file]'));
+            if (el) {
+                return ok(handleOf(el));
+            }
+
+            return lookup() ? failed(`the file field ${quote(name)} can't be used: it's disabled`) : missing('file field', name, seenOf.field('input[type=file]'));
         },
 
         async element(name) {
-            const el = await until(() => find('field', name) ?? find('clickable', name));
+            const lookup = () => find('field', name) ?? find('clickable', name);
+            const el = await usable(lookup);
 
-            return el ? ok(handleOf(el)) : missing('element', name, seenOf.field());
+            if (el) {
+                return ok(handleOf(el));
+            }
+
+            return lookup() ? failed(`${quote(name)} can't be typed into: it's disabled`) : missing('element', name, seenOf.field());
         },
 
         // Takes the address of a "#section" when its page is the one that's open. Chrome would only
@@ -493,6 +545,7 @@
             const found = queryAll(root() ?? document.createDocumentFragment(), css(selector));
             const visible = found.filter(isVisible);
 
+            if (!isSelector(css(selector))) return `${quote(selector)} isn't a CSS selector`;
             if (found.length === 0) return `${quote(selector)} isn't on the page`;
             if (visible.some((el) => sees(el, text))) return null;
             if (visible.length === 0 && sees(found[0], text)) return `${quote(selector)} says ${quote(text)}, but it's hidden`;
@@ -535,20 +588,25 @@
 
         checked: (name, on) => fieldHolds(name, TOGGLES, (el) => isOn(el) === on ? null : `${quote(name)} is ${on ? 'not checked' : 'checked'}`),
 
-        enabled: (name, on) => holds(() => {
-            const el = find('field', name) ?? find('clickable', name);
+        async enabled(name, on) {
+            const lookup = () => find('field', name) ?? find('clickable', name);
+            const isEnabled = (el) => !isDisabled(el) && el.getAttribute('aria-disabled') !== 'true';
 
-            if (!el) return `there's no field or button ${quote(name)}`;
+            if (await until(() => {
+                const el = lookup();
 
-            const enabled = !el.matches(':disabled') && el.getAttribute('aria-disabled') !== 'true';
+                return el && isEnabled(el) === on;
+            })) {
+                return ok();
+            }
 
-            return enabled === on ? null : `${quote(name)} is ${on ? 'disabled' : 'enabled'}`;
-        }),
+            return lookup() ? failed(`${quote(name)} is ${on ? 'disabled' : 'enabled'}`) : missing('field or button', name, uniq([...seenOf.field(), ...seenOf.clickable()]));
+        },
 
         async text(selector) {
             const el = await until(() => visibleAll(selector)[0]);
 
-            return el ? ok(textOf(el)) : failed(`${quote(selector)} isn't on the page`);
+            return el ? ok(textOf(el)) : failed(`${quote(selector)} ${isSelector(css(selector)) ? "isn't on the page" : "isn't a CSS selector"}`);
         },
     };
 

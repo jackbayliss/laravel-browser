@@ -22,14 +22,14 @@ import (
 
 // driverVersion is the browser-driver release this package talks to, and checksums are the
 // SHA-256 of its binaries, so a download that isn't exactly that release never runs.
-const driverVersion = "0.2.1"
+const driverVersion = "0.2.2"
 
 var checksums = map[string]string{
-	"driverd-darwin-arm64":    "e1a1739710c266e05e8b0d373da250125661dde016e5f3e655877fabb9397e9d",
-	"driverd-darwin-x64":      "fb92d028837ffd62fafff97188ce1c953da27d2cd2d43751b750d2d7060496b3",
-	"driverd-linux-arm64":     "45d5483d3a80af0a8ec017f5cdb795da60a003219c0afeceb2376e7db508ff02",
-	"driverd-linux-x64":       "76510d59a9c0033a7568321c5a2e323adb3093b312eb7ea30bf0d9a30f43b5bb",
-	"driverd-windows-x64.exe": "2fc1871412369153b7d720304e12df3d5058955d4b99dbdcc9d80cbf3c9101d2",
+	"driverd-darwin-arm64":    "7a29df662278f3cd467f0cb4f94db93c562129e2c35cb1d3c7346e7e5ae0cd41",
+	"driverd-darwin-x64":      "0c155b541d1b1ce6afbca07e0740fa460f2a7cde4cc62324bf6cffe651e60278",
+	"driverd-linux-arm64":     "3d484e9b7707a01558ded4029a2d2ce9f1dab6de85b395799984647d32a76ffa",
+	"driverd-linux-x64":       "6a78b5b746c5824bf0f992b956f6169052eaffff0622b70c7d1877c713206242",
+	"driverd-windows-x64.exe": "7a284fc8050d81335767e2baec1ae2b4a53f8f4afaab26fd2f397d609c740530",
 }
 
 // startDriver starts the one driver, and its one Chrome, that every test in this process shares.

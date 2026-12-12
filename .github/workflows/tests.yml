@@ -9,6 +9,8 @@ on:
     # up here before anyone upgrades into it.
     - cron: '0 4 * * 1'
   workflow_dispatch:
+  # A release runs these first.
+  workflow_call:
 
 permissions:
   contents: read
@@ -198,17 +200,19 @@ jobs:
         run: |
           go mod edit -replace github.com/jackbayliss/laravel-browser/go=../laravel-browser/go
           go get github.com/jackbayliss/laravel-browser/go
-          cat > tests/browser_test.go <<'TEST'
-          package tests
+          cat > tests/feature/browser_test.go <<'TEST'
+          package feature_test
 
           import (
               "testing"
 
               browser "github.com/jackbayliss/laravel-browser/go"
+
+              "app/tests"
           )
 
           func TestTheWelcomePage(t *testing.T) {
-              browser.Visit(t, New(t), "/").
+              browser.Visit(t, tests.New(t), "/").
                   AssertTitle("Laravel").
                   AssertSee("Let's get started").
                   AssertNoJavaScriptErrors()
