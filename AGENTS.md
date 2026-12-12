@@ -50,4 +50,4 @@ cd rust && cargo fmt --check && cargo clippy --all-targets -- -D warnings && car
 
 ## Releasing
 
-Both languages share one version. Tag `go/vX.Y.Z` for Go, whose module is in a directory, and set it in `rust/Cargo.toml` for Rust.
+Both languages share one version. Set it in `rust/Cargo.toml`, run `cargo check` so `Cargo.lock` has it too, and push that to `main`. Then run the Release workflow from the Actions tab. It runs every test, publishes the crate, and tags `go/vX.Y.Z` for Go, whose module is in a directory. Never tag by hand, as neither registry lets a version be replaced.
