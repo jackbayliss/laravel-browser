@@ -27,7 +27,7 @@ Behind the scenes, [browser-driver](https://github.com/jackbayliss/browser-drive
 
 ## Getting started
 
-You'll need Google Chrome, and Rust 1.99 or newer. There's nothing to configure: install it, write a test, and run it.
+You'll need Google Chrome, and Rust 1.99 or newer. There's nothing to configure: install it, write a test, and run it. Using Docker? [Pull the image](#docker) instead of installing Chrome.
 
 Install the crate:
 
@@ -130,7 +130,7 @@ at tests/browser.rs:9:10
 
 If your app returned an error, or the page's JavaScript broke, that's in there too. To keep the screenshots somewhere else, such as for your CI to upload, set `BROWSER_SCREENSHOTS` to a folder.
 
-Want to watch it happen? Set `HEADED=1` and Chrome opens on your screen, slowed down enough to follow:
+Want to watch it happen? Set `HEADED=1` and Chrome opens on your screen, slowed down enough to follow ([in Docker too](#watching-tests-in-docker)):
 
 ```shell
 HEADED=1 cargo test guests_can_sign_up
@@ -236,6 +236,39 @@ jobs:
 
 Using SQLite? Leave out `services` and `DATABASE_URL`. When a test fails, its screenshot is in the run's artifacts.
 
+## Docker
+
+Pull the [browser-driver](https://github.com/jackbayliss/browser-driver#docker) image, and tell your tests where it is. It has Chrome in it, so your app's own image doesn't need a browser:
+
+```yaml
+services:
+  app:
+    # ...
+    environment:
+      BROWSER_DRIVER_URL: browser:9222
+
+  browser:
+    image: ghcr.io/jackbayliss/browser-driver
+    ports:
+      - '127.0.0.1:6080:6080'
+```
+
+Then run your tests as usual:
+
+```shell
+docker compose exec app cargo test
+```
+
+### Watching tests in Docker
+
+Tests run without a window unless you ask for one. To watch, open [localhost:6080](http://localhost:6080), and run a test with `HEADED=1`:
+
+```shell
+docker compose exec -e HEADED=1 app cargo test guests_can_sign_up
+```
+
+The browser appears in the page you opened, slowed down enough to follow. To use a VNC app instead, publish port `5900`.
+
 ## Working with AI agents
 
 Give your agent the skill for browser tests. It covers writing them, running them, and what to do when one fails:
@@ -256,8 +289,9 @@ You don't need any of these. They're environment variables, and aren't read from
 
 | Variable | What it does |
 | --- | --- |
-| `HEADED=1` | Shows the browser, slowed down enough to follow |
+| `HEADED=1` | Shows the browser, slowed down enough to follow. [In Docker too](#watching-tests-in-docker) |
 | `BROWSER_SCREENSHOTS` | The folder for screenshots of failed tests, rather than `laravel-browser` in your temporary folder |
+| `BROWSER_DRIVER_URL` | Where the [Docker image](#docker) is running, such as `browser:9222`, to use its Chrome |
 | `BROWSER_DRIVER_CHROME` | The Chrome or Chromium to run, when it isn't found for you |
 | `BROWSER_DRIVER_CHROME_ARGS` | Extra Chrome flags, separated by spaces |
 | `BROWSER_DRIVER_WINDOW` | The size of the window, such as `1280,720` |

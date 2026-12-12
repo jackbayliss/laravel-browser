@@ -484,7 +484,6 @@ func (p *Page) Screenshot(path string) *Page {
 func (p *Page) do(what, command string, payload map[string]any) {
 	p.t.Helper()
 
-	p.slowly()
 	if err := p.tab.send(command, payload, nil); err != nil {
 		p.fail(what, err.Error(), nil)
 	}
@@ -495,7 +494,6 @@ func (p *Page) do(what, command string, payload map[string]any) {
 func (p *Page) act(what, find, command string, payload map[string]any, args ...any) bool {
 	p.t.Helper()
 
-	p.slowly()
 	for attempt := 1; ; attempt++ {
 		var element *string
 		json.Unmarshal(p.run(what, find, args...), &element)
@@ -585,13 +583,6 @@ func (p *Page) dialog() string {
 	p.tab.send("dialog", nil, &dialog)
 
 	return fmt.Sprintf("the page is showing the %s %q: answer it with AcceptDialog, AnswerDialog, or DismissDialog first", dialog.Type, dialog.Message)
-}
-
-// slowly gives a person watching with HEADED=1 time to follow.
-func (p *Page) slowly() {
-	if headed() {
-		time.Sleep(300 * time.Millisecond)
-	}
 }
 
 // consoleErrors returns the page's JavaScript errors so far.

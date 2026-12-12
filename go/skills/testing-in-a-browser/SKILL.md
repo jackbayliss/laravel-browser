@@ -1,6 +1,6 @@
 ---
 name: testing-in-a-browser
-description: Writes, runs, and debugs browser tests for Laravel for Go applications with Laravel Browser, which drives real Chrome. Use when a test needs JavaScript or several pages (an Inertia page, a form, a dialog, a sign-up flow), when a browser test fails, or when setting browser tests up in GitHub Actions.
+description: Writes, runs, and debugs browser tests for Laravel for Go applications with Laravel Browser, which drives real Chrome. Use when a test needs JavaScript or several pages (an Inertia page, a form, a dialog, a sign-up flow), when a browser test fails, or when setting browser tests up in Docker or GitHub Actions.
 ---
 
 # Testing Laravel for Go Applications in a Browser
@@ -12,7 +12,7 @@ Most tests should still be HTTP feature tests, which are faster. Write a browser
 ## Before the First Test
 
 1. Install it: `go get github.com/jackbayliss/laravel-browser/go`.
-2. Google Chrome or Chromium has to be on the machine. ChromeDriver, Selenium, and Playwright aren't used, so don't install them.
+2. Google Chrome or Chromium has to be on the machine, or in the Docker image below. ChromeDriver, Selenium, and Playwright aren't used, so don't install them.
 3. Run `npm run build`, and again after changing anything in `resources/`. The browser loads the built assets, so a stale build tests old code.
 
 ## Writing a Test
@@ -88,7 +88,34 @@ To look around, add `Screenshot("page.png")` to the chain, then take it out when
 | Error | Fix |
 | --- | --- |
 | `could not start Chrome` | Install Chrome or Chromium, or set `BROWSER_DRIVER_CHROME` to its path |
+| `Chrome has no screen` | Turn `HEADED` off, or use the Docker image |
+| `could not reach the browser` | Start the `browser` service, or correct `BROWSER_DRIVER_URL` |
+| `the page crashed` | The container ran out of memory. Give it more, or run fewer tests at once |
 | `couldn't download the browser driver` | The first run needs GitHub. Download the file it names, and set `BROWSER_DRIVER_BINARY` to its path |
+
+## Docker
+
+Use the browser-driver image, which has Chrome in it. Never install a browser in the app's own image, or add a Selenium or Playwright container. In `compose.yaml`:
+
+```yaml
+services:
+  app:
+    environment:
+      BROWSER_DRIVER_URL: browser:9222
+
+  browser:
+    image: ghcr.io/jackbayliss/browser-driver
+    ports:
+      - '127.0.0.1:6080:6080'
+```
+
+Run `docker compose up -d`, then the tests as usual with `docker compose exec app go test ./...`.
+
+When a person wants to watch, ask them to open http://localhost:6080, and run the test with its browser showing:
+
+```shell
+docker compose exec -e HEADED=1 app go test ./tests/feature -run UsersCanPublishAPost
+```
 
 ## GitHub Actions
 
@@ -152,6 +179,7 @@ All of these are optional. Set them in the environment, as they aren't read from
 | --- | --- |
 | `HEADED=1` | Shows the browser, slowed down enough to follow |
 | `BROWSER_SCREENSHOTS` | The folder for screenshots of failed tests, rather than `laravel-browser` in your temporary folder |
+| `BROWSER_DRIVER_URL` | Where the Docker image is running, such as `browser:9222` |
 | `BROWSER_DRIVER_CHROME` | The Chrome or Chromium to run, when it isn't found for you |
 | `BROWSER_DRIVER_CHROME_ARGS` | Extra Chrome flags, separated by spaces |
 | `BROWSER_DRIVER_WINDOW` | The size of the window, such as `1280,720` |

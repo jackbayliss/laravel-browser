@@ -543,16 +543,6 @@ impl Page {
     }
 
     async fn take(&self, step: &Step) -> Result<(), Problem> {
-        // Someone watching with HEADED=1 gets time to follow.
-        if driver::headed()
-            && !matches!(
-                step.action,
-                Action::Ask(..) | Action::PathIs(_) | Action::NoJavaScriptErrors
-            )
-        {
-            tokio::time::sleep(Duration::from_millis(300)).await;
-        }
-
         match &step.action {
             Action::Visit(path) => {
                 self.open_url(&self.tab.server.address(path)).await?;

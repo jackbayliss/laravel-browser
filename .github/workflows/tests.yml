@@ -74,6 +74,53 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  # Both suites again, with Chrome in browser-driver's image, as the READMEs say to use it in Docker.
+  docker:
+    name: Docker image (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [Go, Rust]
+
+    services:
+      browser:
+        image: ghcr.io/jackbayliss/browser-driver
+        ports: ['9222:9222']
+
+    env:
+      BROWSER_DRIVER_URL: localhost:9222
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        if: matrix.language == 'Go'
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+
+      - uses: dtolnay/rust-toolchain@stable
+        if: matrix.language == 'Rust'
+
+      - uses: Swatinem/rust-cache@v2
+        if: matrix.language == 'Rust'
+        with:
+          workspaces: rust
+
+      - name: Test
+        run: ${{ matrix.language == 'Go' && 'cd go && go test ./...' || 'cd rust && cargo test --locked' }}
+
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: screenshots-docker-${{ matrix.language }}
+          path: screenshots
+          if-no-files-found: ignore
+          retention-days: 7
+
   rust:
     name: Rust (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
