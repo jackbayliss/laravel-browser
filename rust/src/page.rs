@@ -13,7 +13,7 @@ use laravel_http::auth::RequestUser;
 use serde_json::{Value, json};
 use tokio::sync::Mutex;
 
-use crate::driver::{self, Connection};
+use crate::driver::Connection;
 use crate::server::{Extend, Server};
 
 /// How long each step waits for what it needs, until `wait_up_to` changes it.
