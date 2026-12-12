@@ -1,8 +1,8 @@
-# Laravel Browser: browser testing for Laravel Go and Rust
+# Laravel Browser
 
-Write end-to-end tests for your [Laravel Go](https://github.com/laravel/go-framework) or [Laravel Rust](https://github.com/laravel/rust-framework) app that run in real Chrome and read like plain English. If you've used Laravel Dusk or Pest's browser testing in PHP, you'll feel at home.
+Write end-to-end tests for your [Laravel for Go](https://laravel.com/go/docs) or [Laravel for Rust](https://laravel.com/rust/docs) app that run in real Chrome and read like plain English. If you've used Laravel Dusk or Pest's browser testing in PHP, you'll feel at home.
 
-**Laravel Go**
+**Laravel for Go**
 
 ```go
 func TestGuestsCanSignUp(t *testing.T) {
@@ -16,7 +16,7 @@ func TestGuestsCanSignUp(t *testing.T) {
 }
 ```
 
-**Laravel Rust**
+**Laravel for Rust**
 
 ```rust
 #[laravel::test]
@@ -45,7 +45,7 @@ Behind the scenes, [browser-driver](https://github.com/jackbayliss/browser-drive
 
 You'll need Google Chrome, and Go 1.27 or Rust 1.99 (or newer). There's nothing to configure: install it, write a test, and run it.
 
-### Laravel Go
+### Laravel for Go
 
 Install the package:
 
@@ -67,11 +67,13 @@ import (
 )
 
 func TestTheWelcomePage(t *testing.T) {
-	browser.Visit(t, tests.New(t), "/").AssertSee("Let's get started")
+	client := tests.New(t)
+
+	browser.Visit(t, client, "/").AssertSee("Let's get started")
 }
 ```
 
-### Laravel Rust
+### Laravel for Rust
 
 Install the crate:
 
@@ -142,6 +144,20 @@ browser.Visit(t, client.ActingAs(&user), "/dashboard").AssertSee("Hello, Taylor"
 app.visit("/dashboard").acting_as(&user).assert_see("Hello, Taylor").await;
 ```
 
+## Visiting named routes
+
+Got a route's URL already? Visit it as it is, even a signed one:
+
+```go
+post := client.Create(factories.Post)
+
+browser.Visit(t, client, client.Route("posts.show", "post", &post)).AssertSee(post.Title)
+```
+
+```rust
+app.visit(route!(posts::show, &post)?).assert_see(&post.title).await;
+```
+
 ## Testing Inertia and JavaScript pages
 
 There's nothing special to do. Buttons that appear late or start out disabled, pages that change without reloading, and lists that fill in after a request are all waited for, for up to five seconds. You never have to guess how long to sleep.
@@ -153,7 +169,7 @@ page.Press("Create report").WaitUpTo(time.Minute).AssertSee("Your report is read
 ```
 
 ```rust
-page.press("Create report").wait_up_to(1.minutes()).assert_see("Your report is ready").await;
+page.press("Create report").wait_up_to(1.minute()).assert_see("Your report is ready").await;
 ```
 
 That's a limit, not a delay. If the report is ready in two seconds, your test carries on after two seconds.
@@ -182,7 +198,7 @@ If your app returned an error, or the page's JavaScript broke, that's in there t
 Want to watch it happen? Set `HEADED=1` and Chrome opens on your screen, slowed down enough to follow:
 
 ```shell
-HEADED=1 go test -run TestGuestsCanSignUp ./tests/...
+HEADED=1 go test ./tests/feature -run GuestsCanSignUp
 HEADED=1 cargo test guests_can_sign_up
 ```
 
@@ -190,7 +206,7 @@ HEADED=1 cargo test guests_can_sign_up
 
 ### Actions
 
-| Laravel Go | Laravel Rust | What it does |
+| Go | Rust | What it does |
 | --- | --- | --- |
 | `Visit("/posts")` | `visit("/posts")` | Opens a page |
 | `Press("Save")` | `press("Save")` | Presses a button |
@@ -203,17 +219,17 @@ HEADED=1 cargo test guests_can_sign_up
 | `Attach("Avatar", "me.png")` | `attach("Avatar", "me.png")` | Uploads a file |
 | `Attach("Photos", "a.png", "b.png")` | `attach_many("Photos", ["a.png", "b.png"])` | Uploads several files |
 | `Within("#post-7", …)` | `within("#post-7", …)` | Works inside one part of the page |
-| `WaitUpTo(time.Minute)` | `wait_up_to(1.minutes())` | Gives the next steps longer than five seconds |
+| `WaitUpTo(time.Minute)` | `wait_up_to(1.minute())` | Gives the next steps longer than five seconds |
 | `Back()` `Forward()` `Refresh()` | `back()` `forward()` `refresh()` | Uses the browser's own buttons |
 | `AcceptDialog()` `DismissDialog()` | `accept_dialog()` `dismiss_dialog()` | Clicks OK or Cancel on an alert |
-| `AcceptDialog("Taylor")` | `answer_dialog("Taylor")` | Answers a prompt |
+| `AnswerDialog("Taylor")` | `answer_dialog("Taylor")` | Answers a prompt |
 | `OnMobile()` `Resize(800, 600)` | `on_mobile()` `resize(800, 600)` | Tests on a phone, or any other size |
 | `InDarkMode()` | `in_dark_mode()` | Tests in dark mode |
 | `Screenshot("page.png")` | `screenshot("page.png")` | Takes a screenshot |
 
 ### Assertions
 
-| Laravel Go | Laravel Rust | What it checks |
+| Go | Rust | What it checks |
 | --- | --- | --- |
 | `AssertSee("Saved")` | `assert_see("Saved")` | The text is on the page |
 | `AssertDontSee("Saved")` | `assert_dont_see("Saved")` | The text isn't on the page |
@@ -234,7 +250,7 @@ Need something that isn't here? `Text`, `URL`, and `Script` (`text`, `url`, and 
 
 ## Frequently asked questions
 
-### Can I use Laravel Dusk with Laravel Go or Laravel Rust?
+### Can I use Laravel Dusk with Laravel for Go or Laravel for Rust?
 
 No, Laravel Dusk is a PHP package. Laravel Browser gives you the same kind of browser tests, written in Go or Rust, right next to the rest of your test suite.
 
@@ -256,11 +272,11 @@ Yes. GitHub's Ubuntu, Windows, and macOS runners come with Chrome, so `go test .
 
 ## Good to know
 
-- **Server-sent events in Laravel Go** reach the browser all at once when the response finishes, rather than one by one.
+- **Server-sent events in Laravel for Go** reach the browser all at once when the response finishes, rather than one by one.
 - **Logging out** has no effect while a test uses `ActingAs` or `acting_as`, because they log the user in on every request. To test logging out, sign in through your own login form first.
 - **Links that open a new tab** open in the same one, so your test can carry on there. A tab that JavaScript opens by itself can't be tested yet.
 - **Iframes and shadow DOM** can't be seen into yet, so text and buttons inside them aren't found.
 
 ## License
 
-Laravel Browser is open-source software, released under the [MIT license](LICENSE).
+Laravel Browser is open-sourced software licensed under the [MIT license](LICENSE).

@@ -11,7 +11,7 @@ use laravel::model::create;
 use laravel::testing::prelude::*;
 use laravel_browser::Visit;
 
-use crate::app::{Note, User, create as application};
+use crate::app::{Note, User, create as application, create_with_https};
 
 #[laravel::test(app = application)]
 async fn a_guest_signs_up(app: Application) -> laravel::Result<()> {
@@ -316,6 +316,27 @@ async fn visiting_a_path_with_a_url_in_it(app: Application) {
         .await;
 }
 
+/// The application's own links start with `APP_URL`, which nothing answers while it's being tested.
+#[laravel::test(app = create_with_https)]
+async fn visiting_the_applications_own_links(app: Application) -> laravel::Result<()> {
+    let show = route!(app::invitation, 7)?;
+    let accept = laravel::url::signed_route(app::accept_invitation, 8)?;
+
+    app.visit(&show)
+        .assert_path_is("/invitations/7")
+        .assert_path_is(&show)
+        .visit(format!("{show}?tab=team#top"))
+        .assert_path_is("/invitations/7?tab=team")
+        .visit(&accept)
+        .assert_path_is("/invitations/8")
+        .assert_see("Invitation 8")
+        .visit(format!("{accept}0"))
+        .assert_see("This link isn't valid")
+        .await;
+
+    Ok(())
+}
+
 #[laravel::test(app = application)]
 async fn visiting_a_section_loads_the_page(app: Application) {
     let page = app.visit("/pages/clicks#first").await;
@@ -357,7 +378,7 @@ async fn waiting_longer_for_a_slow_page(app: Application) {
     let started = Instant::now();
     app.visit("/pages/clicks")
         .press("Create report")
-        .wait_up_to(1.minutes())
+        .wait_up_to(1.minute())
         .assert_see_in("#said", "report ready")
         .await;
     assert!(
@@ -392,7 +413,7 @@ async fn waiting_longer_for_a_page_to_load(app: Application) -> laravel::Result<
     tokio::spawn(async move { axum::serve(listener, router).await });
 
     app.visit("/")
-        .wait_up_to(1.minutes())
+        .wait_up_to(1.minute())
         .visit(url)
         .assert_see("Worth the wait")
         .await;

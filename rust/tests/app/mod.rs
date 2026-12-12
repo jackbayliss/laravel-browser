@@ -89,6 +89,18 @@ async fn logout(auth: Auth<User>) -> laravel::Result<Redirect> {
     Ok(Redirect::to("/"))
 }
 
+pub async fn invitation(Params(invitation): Params<u64>) -> Html<String> {
+    page("Invitation", &format!("<h1>Invitation {invitation}</h1>"))
+}
+
+pub async fn accept_invitation(Params(invitation): Params<u64>, request: Request) -> laravel::Result<Response> {
+    if !request.has_valid_signature() {
+        return Ok(page("Invitation", "<h1>This link isn't valid</h1>").into_response());
+    }
+
+    Ok(Redirect::to(&route!(self::invitation, invitation)?).into_response())
+}
+
 async fn broken() -> laravel::Result<()> {
     Err(std::io::Error::other("the printer is on fire").into())
 }
@@ -113,6 +125,8 @@ fn web(route: &mut Router) {
     route.post("/register", register);
     route.get("/dashboard", dashboard);
     route.post("/logout", logout);
+    route.get("/invitations/{invitation}", invitation);
+    route.get("/invitations/{invitation}/accept", accept_invitation);
     route.get("/broken", broken);
 }
 
@@ -137,6 +151,14 @@ fn api(route: &mut Router) {
 }
 
 pub fn create() -> Application {
+    create_at("http://localhost")
+}
+
+pub fn create_with_https() -> Application {
+    create_at("https://app.test")
+}
+
+fn create_at(url: &str) -> Application {
     let database = std::env::temp_dir().join("laravel-browser-tests");
     std::fs::create_dir_all(&database).expect("the database needs a directory");
 
@@ -144,6 +166,7 @@ pub fn create() -> Application {
         .replace_env(Env::from_iter([
             ("APP_ENV", "testing".to_owned()),
             ("APP_DEBUG", "true".to_owned()),
+            ("APP_URL", url.to_owned()),
             (
                 "APP_KEY",
                 "base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=".to_owned(),

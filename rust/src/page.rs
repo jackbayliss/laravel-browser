@@ -32,7 +32,8 @@ const NAVIGATED: [&str; 4] = [
 
 /// Opens an application in a browser.
 pub trait Visit {
-    /// Open `path` in a browser of its own, with no cookies in it.
+    /// Open `path` in a browser of its own, with no cookies in it. The path may be one of the
+    /// application's own URLs, such as from `route!` or `signed_route`.
     ///
     /// Add steps, then await them all at once. That gives you the [`Page`], which takes more steps:
     ///
@@ -73,7 +74,7 @@ impl fmt::Debug for Page {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter
             .debug_struct("Page")
-            .field("application", &self.tab.server.url)
+            .field("application", &self.tab.server.url())
             .finish_non_exhaustive()
     }
 }
@@ -131,6 +132,7 @@ enum Action {
     },
     /// Ask the page whether something is so.
     Ask(&'static str, Value),
+    PathIs(String),
     NoJavaScriptErrors,
     WaitUpTo(Duration),
 }
@@ -222,7 +224,7 @@ steps! {
     /// seconds. They still carry on as soon as they can:
     ///
     /// ```ignore
-    /// page.press("Create report").wait_up_to(1.minutes()).assert_see("Your report is ready").await;
+    /// page.press("Create report").wait_up_to(1.minute()).assert_see("Your report is ready").await;
     /// ```
     fn wait_up_to(time: impl Into<ExactDuration>) {
         "wait longer".to_owned() => {
@@ -276,7 +278,7 @@ steps! {
     /// Assert the path in the address bar, waiting for the page to get there. `*` matches
     /// anything, as in `/posts/*`, and a path with a `?` is compared with its query string.
     fn assert_path_is(path: impl Into<String>) {
-        { let path: &String = &path; format!("be at {path:?}") } => Action::Ask("pathIs", json!([path]))
+        { let path: &String = &path; format!("be at {path:?}") } => Action::PathIs(path)
     }
     /// Assert the page's title.
     fn assert_title(title: impl Into<String>) {
@@ -321,13 +323,6 @@ steps! {
     }
     /// Assert that nothing has gone wrong in the page's JavaScript so far.
     fn assert_no_javascript_errors() { "run without JavaScript errors".to_owned() => Action::NoJavaScriptErrors }
-}
-
-/// Whether `path` is a full URL, rather than a path with one in its query string, such as
-/// `/login?next=https://laravel.com`.
-fn is_url(path: &str) -> bool {
-    path.split_once("://")
-        .is_some_and(|(scheme, _)| !scheme.contains(['/', '?', '#']))
 }
 
 fn resize(width: u32, height: u32, mobile: bool) -> Action {
@@ -549,18 +544,18 @@ impl Page {
 
     async fn take(&self, step: &Step) -> Result<(), Problem> {
         // Someone watching with HEADED=1 gets time to follow.
-        if driver::headed() && !matches!(step.action, Action::Ask(..) | Action::NoJavaScriptErrors) {
+        if driver::headed()
+            && !matches!(
+                step.action,
+                Action::Ask(..) | Action::PathIs(_) | Action::NoJavaScriptErrors
+            )
+        {
             tokio::time::sleep(Duration::from_millis(300)).await;
         }
 
         match &step.action {
             Action::Visit(path) => {
-                let url = if is_url(path) {
-                    path.clone()
-                } else {
-                    format!("{}/{}", self.tab.server.url, path.trim_start_matches('/'))
-                };
-                self.open_url(&url).await?;
+                self.open_url(&self.tab.server.address(path)).await?;
             }
             Action::Refresh => {
                 let url = self.send("url", Value::Null).await?;
@@ -606,6 +601,10 @@ impl Page {
             }
             Action::Ask(question, args) => {
                 self.ask(question, args, &step.scopes).await?;
+            }
+            Action::PathIs(path) => {
+                self.ask("pathIs", &json!([self.tab.server.path(path)]), &step.scopes)
+                    .await?;
             }
             Action::WaitUpTo(timeout) => self.tab.connection.lock().await.timeout = *timeout,
             Action::NoJavaScriptErrors => {
@@ -700,7 +699,7 @@ impl Page {
         let dialog = self.send("dialog", Value::Null).await.unwrap_or_default();
 
         format!(
-            "the page is showing the {} {:?}: answer it with accept_dialog or dismiss_dialog first",
+            "the page is showing the {} {:?}: answer it with accept_dialog, answer_dialog, or dismiss_dialog first",
             dialog["type"].as_str().unwrap_or("dialog"),
             dialog["message"].as_str().unwrap_or_default(),
         )
@@ -740,7 +739,7 @@ impl Page {
             let _ = writeln!(
                 report,
                 "Page:         {}",
-                url.strip_prefix(&self.tab.server.url).unwrap_or(&url)
+                url.strip_prefix(self.tab.server.url()).unwrap_or(&url)
             );
         }
         for error in self.tab.server.errors() {

@@ -14,6 +14,7 @@ import (
 
 	browser "github.com/jackbayliss/laravel-browser/go"
 	"go.laravel.com/db"
+	"go.laravel.com/laraveltest"
 )
 
 func TestAGuestSignsUp(t *testing.T) {
@@ -274,6 +275,23 @@ func TestVisitingAPathWithAURLInIt(t *testing.T) {
 		AssertSee("Second page")
 }
 
+// The application's own links start with APP_URL, which nothing answers while it's being tested.
+func TestVisitingTheApplicationsOwnLinks(t *testing.T) {
+	t.Parallel()
+
+	client := newClient(t, laraveltest.Env(map[string]string{"APP_URL": "https://app.test"}))
+	show := client.Route("invitations.show", "invitation", 7)
+	accept := client.SignedRoute("invitations.accept", "invitation", 8)
+
+	browser.Visit(t, client, show).
+		AssertPathIs("/invitations/7").AssertPathIs(show).
+		Visit(client.Route("invitations.show", "invitation", 7, "tab", "team") + "#top").AssertPathIs("/invitations/7?tab=team").
+		Visit(accept).
+		AssertPathIs("/invitations/8").AssertSee("Invitation 8").
+		Visit(accept + "0").
+		AssertSee("This link isn't valid")
+}
+
 func TestVisitingASectionLoadsThePage(t *testing.T) {
 	t.Parallel()
 
@@ -394,7 +412,7 @@ func TestDialogs(t *testing.T) {
 		Press("Warn").AcceptDialog().
 		Press("Ask").AcceptDialog().AssertSeeIn("#said", "yes").
 		Press("Ask").DismissDialog().AssertSeeIn("#said", "no").
-		Press("Greet").AcceptDialog("Taylor").AssertSeeIn("#said", "hello Taylor")
+		Press("Greet").AnswerDialog("Taylor").AssertSeeIn("#said", "hello Taylor")
 }
 
 func TestDevicesAndDarkMode(t *testing.T) {

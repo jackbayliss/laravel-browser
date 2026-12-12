@@ -212,7 +212,9 @@ jobs:
           )
 
           func TestTheWelcomePage(t *testing.T) {
-              browser.Visit(t, tests.New(t), "/").
+              client := tests.New(t)
+
+              browser.Visit(t, client, "/").
                   AssertTitle("Laravel").
                   AssertSee("Let's get started").
                   AssertNoJavaScriptErrors()

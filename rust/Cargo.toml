@@ -1,7 +1,7 @@
 [package]
 name = "laravel-browser"
-version = "0.1.0"
-description = "Browser testing for Laravel Rust. Write end-to-end tests that run in real Chrome and read like plain English, with no setup."
+version = "0.2.0"
+description = "Browser testing for Laravel for Rust. Write end-to-end tests that run in real Chrome and read like plain English, with no setup."
 edition = "2024"
 rust-version = "1.99"
 license = "MIT"
