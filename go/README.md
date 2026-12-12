@@ -1,6 +1,6 @@
-# Laravel Browser: browser testing for Laravel Go
+# Laravel Browser for Go
 
-Write end-to-end tests for your [Laravel Go](https://github.com/laravel/go-framework) app that run in real Chrome and read like plain English. If you've used Laravel Dusk or Pest's browser testing in PHP, you'll feel at home.
+Write end-to-end tests for your [Laravel for Go](https://laravel.com/go/docs) app that run in real Chrome and read like plain English. If you've used Laravel Dusk or Pest's browser testing in PHP, you'll feel at home.
 
 ```go
 func TestGuestsCanSignUp(t *testing.T) {
@@ -49,7 +49,9 @@ import (
 )
 
 func TestTheWelcomePage(t *testing.T) {
-	browser.Visit(t, tests.New(t), "/").AssertSee("Let's get started")
+	client := tests.New(t)
+
+	browser.Visit(t, client, "/").AssertSee("Let's get started")
 }
 ```
 
@@ -95,6 +97,16 @@ Skip the login form and start as any user you like:
 browser.Visit(t, client.ActingAs(&user), "/dashboard").AssertSee("Hello, Taylor")
 ```
 
+## Visiting named routes
+
+Got a route's URL already? Visit it as it is, even a signed one:
+
+```go
+post := client.Create(factories.Post)
+
+browser.Visit(t, client, client.Route("posts.show", "post", &post)).AssertSee(post.Title)
+```
+
 ## Testing Inertia and JavaScript pages
 
 There's nothing special to do. Buttons that appear late or start out disabled, pages that change without reloading, and lists that fill in after a request are all waited for, for up to five seconds. You never have to guess how long to sleep.
@@ -131,7 +143,7 @@ If your app returned an error, or the page's JavaScript broke, that's in there t
 Want to watch it happen? Set `HEADED=1` and Chrome opens on your screen, slowed down enough to follow:
 
 ```shell
-HEADED=1 go test -run TestGuestsCanSignUp ./tests/...
+HEADED=1 go test ./tests/feature -run GuestsCanSignUp
 ```
 
 ## Everything you can do
@@ -154,7 +166,7 @@ HEADED=1 go test -run TestGuestsCanSignUp ./tests/...
 | `WaitUpTo(time.Minute)` | Gives the next steps longer than five seconds |
 | `Back()` `Forward()` `Refresh()` | Uses the browser's own buttons |
 | `AcceptDialog()` `DismissDialog()` | Clicks OK or Cancel on an alert |
-| `AcceptDialog("Taylor")` | Answers a prompt |
+| `AnswerDialog("Taylor")` | Answers a prompt |
 | `OnMobile()` `Resize(800, 600)` | Tests on a phone, or any other size |
 | `InDarkMode()` | Tests in dark mode |
 | `Screenshot("page.png")` | Takes a screenshot |
@@ -182,7 +194,7 @@ Need something that isn't here? `Text`, `URL`, and `Script` give you the value, 
 
 ## Frequently asked questions
 
-### Can I use Laravel Dusk with Laravel Go?
+### Can I use Laravel Dusk with Laravel for Go?
 
 No, Laravel Dusk is a PHP package. Laravel Browser gives you the same kind of browser tests, written in Go, right next to the rest of your test suite.
 
@@ -211,4 +223,4 @@ Yes. GitHub's Ubuntu, Windows, and macOS runners come with Chrome, so `go test .
 
 ## License
 
-Laravel Browser is open-source software, released under the [MIT license](https://github.com/jackbayliss/laravel-browser/blob/main/LICENSE).
+Laravel Browser is open-sourced software licensed under the [MIT license](https://github.com/jackbayliss/laravel-browser/blob/main/LICENSE).

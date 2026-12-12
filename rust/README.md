@@ -1,6 +1,6 @@
-# Laravel Browser: browser testing for Laravel Rust
+# Laravel Browser for Rust
 
-Write end-to-end tests for your [Laravel Rust](https://github.com/laravel/rust-framework) app that run in real Chrome and read like plain English. If you've used Laravel Dusk or Pest's browser testing in PHP, you'll feel at home.
+Write end-to-end tests for your [Laravel for Rust](https://laravel.com/rust/docs) app that run in real Chrome and read like plain English. If you've used Laravel Dusk or Pest's browser testing in PHP, you'll feel at home.
 
 ```rust
 #[laravel::test]
@@ -87,6 +87,14 @@ Skip the login form and start as any user you like:
 app.visit("/dashboard").acting_as(&user).assert_see("Hello, Taylor").await;
 ```
 
+## Visiting named routes
+
+Got a route's URL already? Visit it as it is, even a signed one:
+
+```rust
+app.visit(route!(posts::show, &post)?).assert_see(&post.title).await;
+```
+
 ## Testing Inertia and JavaScript pages
 
 There's nothing special to do. Buttons that appear late or start out disabled, pages that change without reloading, and lists that fill in after a request are all waited for, for up to five seconds. You never have to guess how long to sleep.
@@ -94,7 +102,7 @@ There's nothing special to do. Buttons that appear late or start out disabled, p
 Waiting on something slower, like a report or an AI response? Give it more time:
 
 ```rust
-page.press("Create report").wait_up_to(1.minutes()).assert_see("Your report is ready").await;
+page.press("Create report").wait_up_to(1.minute()).assert_see("Your report is ready").await;
 ```
 
 That's a limit, not a delay. If the report is ready in two seconds, your test carries on after two seconds.
@@ -145,7 +153,7 @@ HEADED=1 cargo test guests_can_sign_up
 | `attach("Avatar", "me.png")` | Uploads a file |
 | `attach_many("Photos", ["a.png", "b.png"])` | Uploads several files |
 | `within("#post-7", …)` | Works inside one part of the page |
-| `wait_up_to(1.minutes())` | Gives the next steps longer than five seconds |
+| `wait_up_to(1.minute())` | Gives the next steps longer than five seconds |
 | `back()` `forward()` `refresh()` | Uses the browser's own buttons |
 | `accept_dialog()` `dismiss_dialog()` | Clicks OK or Cancel on an alert |
 | `answer_dialog("Taylor")` | Answers a prompt |
@@ -176,7 +184,7 @@ Need something that isn't here? `text`, `url`, and `script` give you the value, 
 
 ## Frequently asked questions
 
-### Can I use Laravel Dusk with Laravel Rust?
+### Can I use Laravel Dusk with Laravel for Rust?
 
 No, Laravel Dusk is a PHP package. Laravel Browser gives you the same kind of browser tests, written in Rust, right next to the rest of your test suite.
 
@@ -204,4 +212,4 @@ Yes. GitHub's Ubuntu, Windows, and macOS runners come with Chrome, so `cargo tes
 
 ## License
 
-Laravel Browser is open-source software, released under the [MIT license](https://github.com/jackbayliss/laravel-browser/blob/main/LICENSE).
+Laravel Browser is open-sourced software licensed under the [MIT license](https://github.com/jackbayliss/laravel-browser/blob/main/LICENSE).

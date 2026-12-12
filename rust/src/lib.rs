@@ -1,5 +1,5 @@
-//! Browser testing for [Laravel Rust](https://laravel.com/rust). Write end-to-end tests that run in
-//! real Chrome and read like plain English:
+//! Browser testing for [Laravel for Rust](https://laravel.com/rust). Write end-to-end tests that run
+//! in real Chrome and read like plain English:
 //!
 //! ```ignore
 //! use laravel::testing::prelude::*;
@@ -17,7 +17,8 @@
 //! ```
 //!
 //! There's nothing to set up. [browser-driver](https://github.com/jackbayliss/browser-driver) drives
-//! the Chrome you already have, and it opens the test's own application: the same database transaction, fakes, and clock.
+//! the Chrome you already have, and it opens the test's own application: the same database
+//! transaction, fakes, and clock.
 //!
 //! Name things as they appear on the page, such as a field's label or a button's text. A field's
 //! name or placeholder works too, and so does a CSS selector, or `"@save"` for an element marked

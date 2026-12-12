@@ -1,5 +1,5 @@
-// Package browser adds browser testing to Laravel Go. Write end-to-end tests that run in real Chrome
-// and read like plain English:
+// Package browser adds browser testing to Laravel for Go. Write end-to-end tests that run in real
+// Chrome and read like plain English:
 //
 //	func TestGuestsCanSignUp(t *testing.T) {
 //		client := tests.New(t)
@@ -12,7 +12,8 @@
 //	}
 //
 // There's nothing to set up. browser-driver (github.com/jackbayliss/browser-driver) drives the Chrome
-// you already have, and it opens the test's own application: the same database transaction, fakes, clock, and logged-in user.
+// you already have, and it opens the test's own application: the same database transaction, fakes,
+// clock, and logged-in user.
 //
 // Name things as they appear on the page, such as a field's label or a button's text. A field's
 // name or placeholder works too, and so does a CSS selector, or "@save" for an element marked
@@ -61,6 +62,9 @@ type logEntry struct {
 //
 //	browser.Visit(t, client.ActingAs(&user), "/dashboard").AssertSee("Hello, Taylor")
 //
+// The path may be one of the application's own URLs, such as from client.Route or
+// client.SignedRoute.
+//
 // Each call opens a browser of its own. To use two at once, such as both sides of a chat, give the
 // second one client.NewBrowser(), so they don't share cookies.
 func Visit(t testing.TB, client *laraveltest.Client, path string) *Page {
@@ -83,12 +87,7 @@ func Visit(t testing.TB, client *laraveltest.Client, path string) *Page {
 func (p *Page) Visit(path string) *Page {
 	p.t.Helper()
 
-	url := path
-	if !isURL(path) {
-		url = p.server.url + "/" + strings.TrimPrefix(path, "/")
-	}
-
-	return p.open("visit "+quote(path), url)
+	return p.open("visit "+quote(path), p.server.address(path))
 }
 
 // isURL reports whether path is a full URL, rather than a path with one in its query string, such
@@ -256,15 +255,18 @@ func (p *Page) WaitUpTo(timeout time.Duration) *Page {
 	return p
 }
 
-// AcceptDialog answers OK to the alert, confirm, or prompt on the page, with text for a prompt.
-func (p *Page) AcceptDialog(text ...string) *Page {
+// AcceptDialog answers OK to the alert or confirm on the page.
+func (p *Page) AcceptDialog() *Page {
 	p.t.Helper()
+	p.do("accept the dialog", "handleDialog", map[string]any{"accept": true})
 
-	payload := map[string]any{"accept": true}
-	if len(text) > 0 {
-		payload["text"] = text[0]
-	}
-	p.do("accept the dialog", "handleDialog", payload)
+	return p
+}
+
+// AnswerDialog answers the prompt on the page with text.
+func (p *Page) AnswerDialog(text string) *Page {
+	p.t.Helper()
+	p.do("answer the dialog", "handleDialog", map[string]any{"accept": true, "text": text})
 
 	return p
 }
@@ -310,8 +312,8 @@ func (p *Page) InDarkMode() *Page {
 	return p
 }
 
-// AssertSee checks that the page shows text, waiting for it to appear. Text that's on the page but
-// hidden doesn't count.
+// AssertSee fails the test unless the page shows text, waiting for it to appear. Text that's on the
+// page but hidden doesn't count.
 func (p *Page) AssertSee(text string) *Page {
 	p.t.Helper()
 	p.run("see "+quote(text), "see", text)
@@ -319,7 +321,7 @@ func (p *Page) AssertSee(text string) *Page {
 	return p
 }
 
-// AssertDontSee checks that the page doesn't show text, waiting for it to go away.
+// AssertDontSee fails the test if the page still shows text, after waiting for it to go away.
 func (p *Page) AssertDontSee(text string) *Page {
 	p.t.Helper()
 	p.run("not see "+quote(text), "dontSee", text)
@@ -327,7 +329,7 @@ func (p *Page) AssertDontSee(text string) *Page {
 	return p
 }
 
-// AssertSeeIn checks that the part of the page a CSS selector finds shows text.
+// AssertSeeIn fails the test unless the part of the page that selector finds shows text.
 func (p *Page) AssertSeeIn(selector, text string) *Page {
 	p.t.Helper()
 	p.run(fmt.Sprintf("see %q in %q", text, selector), "seeIn", selector, text)
@@ -335,16 +337,17 @@ func (p *Page) AssertSeeIn(selector, text string) *Page {
 	return p
 }
 
-// AssertPathIs checks the path in the address bar, waiting for the page to get there. "*" matches
+// AssertPathIs fails the test unless the page is at path, waiting for it to get there. "*" matches
 // anything, as in "/posts/*", and a path with a "?" is compared with its query string.
 func (p *Page) AssertPathIs(path string) *Page {
 	p.t.Helper()
+	path = p.server.path(path)
 	p.run("be at "+quote(path), "pathIs", path)
 
 	return p
 }
 
-// AssertTitle checks the page's title.
+// AssertTitle fails the test unless the page's title is title.
 func (p *Page) AssertTitle(title string) *Page {
 	p.t.Helper()
 	p.run("have the title "+quote(title), "title", title)
@@ -352,7 +355,7 @@ func (p *Page) AssertTitle(title string) *Page {
 	return p
 }
 
-// AssertVisible checks that something on the page matches a CSS selector.
+// AssertVisible fails the test unless something on the page matches a CSS selector.
 func (p *Page) AssertVisible(selector string) *Page {
 	p.t.Helper()
 	p.run("show "+quote(selector), "visible", selector)
@@ -360,7 +363,7 @@ func (p *Page) AssertVisible(selector string) *Page {
 	return p
 }
 
-// AssertMissing checks that nothing on the page matches a CSS selector, or that what does is hidden.
+// AssertMissing fails the test if something on the page matches a CSS selector, unless it's hidden.
 func (p *Page) AssertMissing(selector string) *Page {
 	p.t.Helper()
 	p.run("not show "+quote(selector), "missing", selector)
@@ -368,7 +371,7 @@ func (p *Page) AssertMissing(selector string) *Page {
 	return p
 }
 
-// AssertCount checks how many things on the page match a CSS selector.
+// AssertCount fails the test unless count things on the page match a CSS selector.
 func (p *Page) AssertCount(selector string, count int) *Page {
 	p.t.Helper()
 	p.run(fmt.Sprintf("show %d of %q", count, selector), "count", selector, count)
@@ -376,8 +379,8 @@ func (p *Page) AssertCount(selector string, count int) *Page {
 	return p
 }
 
-// AssertValue checks what's in a field, named by its label. For a list, give the chosen option's
-// text or its value.
+// AssertValue fails the test unless a field, named by its label, holds value. For a list, give the
+// chosen option's text or its value.
 func (p *Page) AssertValue(field, value string) *Page {
 	p.t.Helper()
 	p.run(fmt.Sprintf("have %q in %q", value, field), "value", field, value)
@@ -385,7 +388,7 @@ func (p *Page) AssertValue(field, value string) *Page {
 	return p
 }
 
-// AssertChecked checks that a checkbox, radio button, or switch is on.
+// AssertChecked fails the test unless a checkbox, radio button, or switch is on.
 func (p *Page) AssertChecked(field string) *Page {
 	p.t.Helper()
 	p.run("have "+quote(field)+" checked", "checked", field, true)
@@ -393,7 +396,7 @@ func (p *Page) AssertChecked(field string) *Page {
 	return p
 }
 
-// AssertNotChecked checks that a checkbox, radio button, or switch is off.
+// AssertNotChecked fails the test if a checkbox, radio button, or switch is on.
 func (p *Page) AssertNotChecked(field string) *Page {
 	p.t.Helper()
 	p.run("have "+quote(field)+" unchecked", "checked", field, false)
@@ -401,7 +404,7 @@ func (p *Page) AssertNotChecked(field string) *Page {
 	return p
 }
 
-// AssertEnabled checks that a field or button can be used.
+// AssertEnabled fails the test unless a field or button can be used.
 func (p *Page) AssertEnabled(name string) *Page {
 	p.t.Helper()
 	p.run("have "+quote(name)+" enabled", "enabled", name, true)
@@ -409,7 +412,7 @@ func (p *Page) AssertEnabled(name string) *Page {
 	return p
 }
 
-// AssertDisabled checks that a field or button can't be used.
+// AssertDisabled fails the test if a field or button can be used.
 func (p *Page) AssertDisabled(name string) *Page {
 	p.t.Helper()
 	p.run("have "+quote(name)+" disabled", "enabled", name, false)
@@ -417,7 +420,7 @@ func (p *Page) AssertDisabled(name string) *Page {
 	return p
 }
 
-// AssertNoJavaScriptErrors checks that nothing has gone wrong in the page's JavaScript so far.
+// AssertNoJavaScriptErrors fails the test if anything has gone wrong in the page's JavaScript so far.
 func (p *Page) AssertNoJavaScriptErrors() *Page {
 	p.t.Helper()
 
@@ -581,7 +584,7 @@ func (p *Page) dialog() string {
 	}
 	p.tab.send("dialog", nil, &dialog)
 
-	return fmt.Sprintf("the page is showing the %s %q: answer it with AcceptDialog or DismissDialog first", dialog.Type, dialog.Message)
+	return fmt.Sprintf("the page is showing the %s %q: answer it with AcceptDialog, AnswerDialog, or DismissDialog first", dialog.Type, dialog.Message)
 }
 
 // slowly gives a person watching with HEADED=1 time to follow.

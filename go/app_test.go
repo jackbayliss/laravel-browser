@@ -118,6 +118,16 @@ func routes(route *routing.Router, _ *config.Config) {
 
 		return web.Redirect("/")
 	})
+	route.Get("/invitations/{invitation}", func(r *web.Request) *web.Response {
+		return page("Invitation", `<h1>Invitation `+html.EscapeString(r.PathValue("invitation"))+`</h1>`)
+	}).Name("invitations.show")
+	route.Get("/invitations/{invitation}/accept", func(r *web.Request) *web.Response {
+		if !r.HasValidSignature() {
+			return page("Invitation", `<h1>This link isn't valid</h1>`)
+		}
+
+		return web.RedirectRoute("invitations.show", "invitation", r.PathValue("invitation"))
+	}).Name("invitations.accept")
 	route.Get("/broken", func(*web.Request) *web.Response {
 		return web.Fail(errors.New("the printer is on fire"))
 	})
@@ -153,11 +163,16 @@ func api(route *routing.Router, _ *config.Config) {
 	})
 }
 
-func newClient(t testing.TB) *laraveltest.Client {
+func newClient(t testing.TB, with ...laraveltest.Option) *laraveltest.Client {
+	with = append([]laraveltest.Option{
+		laraveltest.Env(map[string]string{"DATABASE_URL": "sqlite://" + t.TempDir() + "/test.sqlite"}),
+		laraveltest.RefreshDatabase,
+	}, with...)
+
 	return laraveltest.New(t, laravel.Options{
 		Drivers:    []db.Driver{sqlite.Driver},
 		Migrations: migrations,
 		Routes:     laravel.Routes{Web: routes, API: api},
 		Middleware: func(m *laravel.Middleware, _ *config.Config) { m.Web.Append(auth.Session[User]{}) },
-	}, laraveltest.Env(map[string]string{"DATABASE_URL": "sqlite://" + t.TempDir() + "/test.sqlite"}), laraveltest.RefreshDatabase)
+	}, with...)
 }
