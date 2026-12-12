@@ -87,7 +87,15 @@ func (p *Page) Visit(path string) *Page {
 	if !strings.Contains(path, "://") {
 		url = p.server.url + "/" + strings.TrimPrefix(path, "/")
 	}
-	p.do("visit "+quote(path), "goto", map[string]any{"url": url})
+	what := "visit " + quote(path)
+	// Chrome only scrolls when it's sent to a "#section" of the page that's open, so that's reloaded.
+	if strings.Contains(url, "#") && string(p.run(what, "moveTo", url)) == "true" {
+		p.do(what, "evaluate", map[string]any{"expression": "globalThis.__reloading = true; location.reload()"})
+		p.run(what, "reloaded")
+
+		return p
+	}
+	p.do(what, "goto", map[string]any{"url": url})
 
 	return p
 }
@@ -610,10 +618,11 @@ func (p *Page) fail(what, message string, seen []string) {
 	for _, problem := range p.consoleErrors() {
 		fmt.Fprintf(&report, "JavaScript:   %s\n", problem)
 	}
-	// Chrome can't take a picture behind a dialog: it would wait for someone to answer it.
+	// Chrome can't take a picture behind a dialog: it would wait for someone to answer it. Nor can it
+	// of a tab that a script opened another in front of, so it doesn't get long.
 	var dialog map[string]any
 	path := screenshotPath(p.t.Name())
-	if p.tab.send("dialog", nil, &dialog) == nil && dialog == nil && p.tab.send("screenshot", map[string]any{"path": path}, nil) == nil {
+	if p.tab.send("dialog", nil, &dialog) == nil && dialog == nil && p.tab.sendWithin(5*time.Second, "screenshot", map[string]any{"path": path}, nil) == nil {
 		fmt.Fprintf(&report, "Screenshot:   %s\n", path)
 	}
 

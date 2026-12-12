@@ -9,7 +9,7 @@ repository = "https://github.com/jackbayliss/laravel-browser"
 readme = "../README.md"
 keywords = ["laravel", "browser-testing", "e2e", "chrome", "inertia"]
 categories = ["development-tools::testing", "web-programming"]
-include = ["/src"]
+include = ["/src", "/LICENSE"]
 
 [dependencies]
 laravel-rust = { version = "0.3", default-features = false }

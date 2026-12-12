@@ -216,6 +216,7 @@ pub(crate) struct Connection {
     writer: OwnedWriteHalf,
     page: Option<Value>,
     pub(crate) timeout: Duration,
+    broken: Option<String>,
 }
 
 impl Connection {
@@ -232,6 +233,7 @@ impl Connection {
             writer,
             page: None,
             timeout,
+            broken: None,
         };
         connection.page = Some(connection.send("newPage", Value::Null).await?);
 
@@ -240,6 +242,15 @@ impl Connection {
 
     /// Run a command, and return its value.
     pub(crate) async fn send(&mut self, command: &str, payload: Value) -> Result<Value> {
+        // Every wait has a limit of its own, so only a browser that hung takes this long.
+        self.send_within(self.timeout + Duration::from_secs(60), command, payload)
+            .await
+    }
+
+    pub(crate) async fn send_within(&mut self, limit: Duration, command: &str, payload: Value) -> Result<Value> {
+        if let Some(broken) = &self.broken {
+            return Err(broken.clone());
+        }
         let mut request = match payload {
             Value::Object(payload) => payload,
             _ => Map::new(),
@@ -258,12 +269,17 @@ impl Connection {
             self.writer.write_all(line.as_bytes()).await?;
             self.reader.read_line(&mut reply).await
         };
-        // Every wait has a limit of its own, so only a browser that hung reaches this one.
-        match tokio::time::timeout(self.timeout + Duration::from_secs(60), exchange).await {
-            Ok(Ok(1..)) => {}
-            Ok(Ok(0)) => return Err("the browser went away".to_owned()),
-            Ok(Err(error)) => return Err(format!("the browser went away: {error}")),
-            Err(_) => return Err("the browser stopped answering".to_owned()),
+        let problem = match tokio::time::timeout(limit, exchange).await {
+            Ok(Ok(1..)) => None,
+            Ok(Ok(0)) => Some("the browser went away".to_owned()),
+            Ok(Err(error)) => Some(format!("the browser went away: {error}")),
+            Err(_) => Some("the browser stopped answering".to_owned()),
+        };
+        if let Some(problem) = problem {
+            // The reply may still come, and mustn't be taken for the next command's.
+            self.broken = Some(problem.clone());
+
+            return Err(problem);
         }
 
         let mut response: Value = serde_json::from_str(&reply).map_err(|error| error.to_string())?;

@@ -49,6 +49,12 @@
     <button onclick="setTimeout(() => say('report ready'), 6000)">Create report</button>
     <button onclick="document.title = 'Renamed'">Rename</button>
 
+    <a href="/pages/second?from=link" target="_blank">Link in a new tab</a>
+    <form action="/pages/second" target="_blank"><button name="from" value="form">Form in a new tab</button></form>
+    <form action="/pages/second"><button name="from" value="button" formtarget="_blank">Button in a new tab</button></form>
+    <a href="/pages/second" target="preview">Preview</a> <iframe name="preview"></iframe>
+    <button onclick="window.open('/pages/second')">Open a window</button>
+
     <div class="tall"></div>
     <button onclick="say('far')">Far below</button>
 
@@ -56,6 +62,7 @@
 
     <script>
         const say = (text) => document.querySelector('#said').textContent = text;
+        document.querySelector('iframe').onload = () => say('previewed');
 
         // Swaps the button for a new copy every 30ms for a while, as a page that keeps rendering does.
         const churn = () => {

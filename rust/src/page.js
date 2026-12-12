@@ -240,6 +240,20 @@
 
     const missing = (what, name, seen) => root() ? failed(`there's no ${what} ${quote(name)}`, seen) : missingScope();
 
+    // A test has one tab, so a link or form that would open another opens in this one instead. One
+    // that opens in a frame of the page still does.
+    const stayInTab = (el) => {
+        const button = el.closest('button, input');
+
+        for (const [opener, attribute] of [[el.closest('a'), 'target'], [button?.form, 'target'], [button, 'formtarget']]) {
+            const target = opener?.getAttribute(attribute);
+
+            if (target && !/^_(self|parent|top)$/i.test(target) && !document.querySelector(`iframe[name="${CSS.escape(target)}"]`)) {
+                opener.setAttribute(attribute, '_self');
+            }
+        }
+    };
+
     // Waits for an element that can be clicked. One that's swapped for a new copy while it's being
     // checked, as a page rendering again does, is looked up again.
     const clickable = async (lookup, what, name, seen) => {
@@ -256,6 +270,7 @@
 
             try {
                 await driver.point(handle, Math.min(250, Math.max(deadline - performance.now(), 1)));
+                stayInTab(el);
 
                 return ok(handle);
             } catch {
@@ -437,6 +452,25 @@
             const el = await until(() => find('field', name) ?? find('clickable', name));
 
             return el ? ok(handleOf(el)) : missing('element', name, seenOf.field());
+        },
+
+        // Takes the address of a "#section" when its page is the one that's open. Chrome would only
+        // scroll to it, so the page has to be reloaded to open it afresh.
+        async moveTo(url) {
+            const { href } = new URL(url);
+
+            if (href.split('#')[0] !== location.href.split('#')[0]) {
+                return ok(false);
+            }
+
+            history.replaceState(history.state, '', href);
+
+            return ok(true);
+        },
+
+        // Waits for the page that replaces the one marked as reloading.
+        async reloaded() {
+            return await until(() => !globalThis.__reloading && document.readyState === 'complete') ? ok() : failed('it took too long to load');
         },
 
         async scope() {

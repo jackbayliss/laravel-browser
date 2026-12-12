@@ -195,6 +195,7 @@ type connection struct {
 	reader  *bufio.Reader
 	page    string
 	timeout time.Duration
+	broken  error
 }
 
 // open connects to the driver and takes a page of its own, with no cookies or storage in it.
@@ -220,6 +221,14 @@ func open(timeout time.Duration) (*connection, error) {
 
 // send runs a command and decodes what it returns into value, unless value is nil.
 func (c *connection) send(command string, payload map[string]any, value any) error {
+	// Every wait has a limit of its own, so only a browser that hung takes this long.
+	return c.sendWithin(c.timeout+time.Minute, command, payload, value)
+}
+
+func (c *connection) sendWithin(limit time.Duration, command string, payload map[string]any, value any) error {
+	if c.broken != nil {
+		return c.broken
+	}
 	request := map[string]any{"id": 1, "cmd": command, "timeout": c.timeout.Milliseconds()}
 	if c.page != "" {
 		request["page"] = c.page
@@ -232,14 +241,17 @@ func (c *connection) send(command string, payload map[string]any, value any) err
 		return err
 	}
 
-	// Every wait has a limit of its own, so only a browser that hung reaches this one.
-	c.conn.SetDeadline(time.Now().Add(c.timeout + time.Minute))
-	if _, err := c.conn.Write(append(line, '\n')); err != nil {
-		return fmt.Errorf("the browser went away: %w", err)
+	c.conn.SetDeadline(time.Now().Add(limit))
+	_, err = c.conn.Write(append(line, '\n'))
+	var reply []byte
+	if err == nil {
+		reply, err = c.reader.ReadBytes('\n')
 	}
-	reply, err := c.reader.ReadBytes('\n')
 	if err != nil {
-		return fmt.Errorf("the browser went away: %w", err)
+		// The reply may still come, and mustn't be taken for the next command's.
+		c.broken = fmt.Errorf("the browser went away: %w", err)
+
+		return c.broken
 	}
 
 	var response struct {

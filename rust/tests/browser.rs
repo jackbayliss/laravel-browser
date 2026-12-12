@@ -190,6 +190,8 @@ async fn checking_and_choosing(app: Application) {
         .assert_see_in("#events", "change terms on=true")
         .attach("Avatar", "Cargo.toml") // a hidden input, as upload buttons have
         .assert_see_in("#events", "change avatar Cargo.toml")
+        .attach_many("Photos", ["Cargo.toml", "Cargo.lock"])
+        .assert_see_in("#events", "change photos Cargo.toml,Cargo.lock")
         .assert_enabled("Save")
         .assert_disabled("Publish")
         .await;
@@ -243,6 +245,7 @@ async fn pressing_and_clicking(app: Application) {
             "covered",
         ),
         ("one that's moving", page.press("Slide").press("Catch me"), "caught"),
+        ("a link to a frame", page.click("Preview"), "previewed"),
         (
             "one that keeps being replaced",
             page.press("Churn").press("Fresh"),
@@ -267,6 +270,59 @@ async fn pressing_and_clicking(app: Application) {
 
     assert_eq!(page.text("h1").await, "Second page");
     assert!(page.url().await.ends_with("/pages/second?from=nav"));
+}
+
+#[laravel::test(app = application)]
+async fn a_new_tab_opens_in_this_one(app: Application) {
+    app.visit("/pages/clicks")
+        .click("Link in a new tab")
+        .assert_path_is("/pages/second?from=link")
+        .assert_see("Second page")
+        .visit("/pages/clicks")
+        .press("Form in a new tab")
+        .assert_path_is("/pages/second?from=form")
+        .assert_see("Second page")
+        .visit("/pages/clicks")
+        .press("Button in a new tab")
+        .assert_path_is("/pages/second?from=button")
+        .assert_see("Second page")
+        .await;
+}
+
+#[laravel::test(app = application)]
+async fn visiting_a_section_loads_the_page(app: Application) {
+    let page = app.visit("/pages/clicks#first").await;
+
+    for (what, load) in [
+        ("a section of this page", page.visit("/pages/clicks#second")),
+        ("the same section", page.visit("/pages/clicks#second")),
+        ("a refresh", page.refresh()),
+    ] {
+        page.press("Save").assert_see_in("#said", "saved").await;
+        load.await;
+        let said = page.script("document.querySelector('#said').textContent").await;
+        assert_eq!(said, "", "{what} didn't load the page again");
+        assert!(page.url().await.ends_with("/pages/clicks#second"), "{what}");
+    }
+}
+
+/// Chrome can't take a picture of a tab that's behind another, and nobody should wait to hear that.
+#[laravel::test(app = application)]
+async fn a_failure_behind_another_window_is_reported_soon(app: Application) {
+    let started = Instant::now();
+    let steps = app
+        .visit("/pages/clicks")
+        .press("Open a window")
+        .wait_up_to(100.milliseconds())
+        .assert_see("Welcome back");
+    let failure = failure_of(steps.into_future()).await;
+
+    assert!(failure.contains("the page doesn't say \"Welcome back\""), "{failure}");
+    assert!(
+        started.elapsed() < Duration::from_secs(30),
+        "the failure took {:?}",
+        started.elapsed()
+    );
 }
 
 #[laravel::test(app = application)]
@@ -434,6 +490,7 @@ failures! {
     select: "/pages/fields".select("Country", "Narnia") => ["has no option \"Narnia\"", "\"Denmark\""],
     select_in_divs: "/pages/fields".select("Plan", "Gold") => ["there's no option \"Gold\"", "\"Pro Max\""],
     attach: "/pages/fields".attach("Avatar", "missing.png") => ["there's no file at", "missing.png"],
+    attach_many: "/pages/fields".attach_many("Photos", ["Cargo.toml", "missing.png"]) => ["couldn't attach files to \"Photos\"", "missing.png"],
     within: "/pages/clicks".within("#post-9", |post| post) => ["\"#post-9\" isn't on the page"],
     see: "/".assert_see("Goodbye") => ["the page doesn't say \"Goodbye\"", "It says: Welcome"],
     see_elsewhere: "/pages/clicks".within("#post-1", |post| post.assert_see("Second post")) => ["It says: First post Delete"],

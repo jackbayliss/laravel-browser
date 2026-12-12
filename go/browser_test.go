@@ -177,7 +177,9 @@ func TestAttachingFiles(t *testing.T) {
 
 	browser.Visit(t, newClient(t), "/pages/fields").
 		Attach("Avatar", "go.mod"). // a hidden input, as upload buttons have
-		AssertSeeIn("#events", "change avatar go.mod")
+		AssertSeeIn("#events", "change avatar go.mod").
+		Attach("Photos", "go.mod", "go.sum").
+		AssertSeeIn("#events", "change photos go.mod,go.sum")
 }
 
 func TestPressingAndClicking(t *testing.T) {
@@ -205,6 +207,7 @@ func TestPressingAndClicking(t *testing.T) {
 		{"one that shows up late", func() { page.Press("Wait for it").Press("Better late") }, "late"},
 		{"one that's covered for a while", func() { page.Press("Uncover").Press("Covered") }, "covered"},
 		{"one that's moving", func() { page.Press("Slide").Press("Catch me") }, "caught"},
+		{"a link to a frame", func() { page.Click("Preview") }, "previewed"},
 		{"one that keeps being replaced", func() { page.Press("Churn").Press("Fresh") }, "churned"},
 	} {
 		t.Log(step.what)
@@ -224,6 +227,53 @@ func TestPressingAndClicking(t *testing.T) {
 					AssertMissing("form").
 					Back().
 					AssertPathIs("/pages/clicks")
+}
+
+func TestANewTabOpensInThisOne(t *testing.T) {
+	t.Parallel()
+
+	browser.Visit(t, newClient(t), "/pages/clicks").
+		Click("Link in a new tab").AssertPathIs("/pages/second?from=link").AssertSee("Second page").
+		Visit("/pages/clicks").
+		Press("Form in a new tab").AssertPathIs("/pages/second?from=form").AssertSee("Second page").
+		Visit("/pages/clicks").
+		Press("Button in a new tab").AssertPathIs("/pages/second?from=button").AssertSee("Second page")
+}
+
+func TestVisitingASectionLoadsThePage(t *testing.T) {
+	t.Parallel()
+
+	page := browser.Visit(t, newClient(t), "/pages/clicks#first")
+	for what, load := range map[string]func(){
+		"a section of this page": func() { page.Visit("/pages/clicks#second") },
+		"the same section":       func() { page.Visit("/pages/clicks#second") },
+		"a refresh":              func() { page.Visit("/pages/clicks#second").Press("Save").Refresh() },
+	} {
+		page.Press("Save").AssertSeeIn("#said", "saved")
+		load()
+		if said := page.Script("document.querySelector('#said').textContent"); said != "" {
+			t.Errorf("%s didn't load the page again: it still says %q", what, said)
+		}
+		if url := page.URL(); !strings.HasSuffix(url, "/pages/clicks#second") {
+			t.Errorf("%s went to %s", what, url)
+		}
+	}
+}
+
+// Chrome can't take a picture of a tab that's behind another, and nobody should wait to hear that.
+func TestAFailureBehindAnotherWindowIsReportedSoon(t *testing.T) {
+	t.Parallel()
+
+	started := time.Now()
+	failure := failureOf(t, "/pages/clicks", func(page *browser.Page) {
+		page.Press("Open a window").WaitUpTo(100 * time.Millisecond).AssertSee("Welcome back")
+	})
+	if !strings.Contains(failure, `the page doesn't say "Welcome back"`) {
+		t.Errorf("the failure doesn't say what's missing:\n%s", failure)
+	}
+	if took := time.Since(started); took > 30*time.Second {
+		t.Errorf("the failure took %s", took)
+	}
 }
 
 func TestWaitingLongerForASlowPage(t *testing.T) {

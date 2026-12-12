@@ -176,6 +176,7 @@ HEADED=1 cargo test guests_can_sign_up
 | `Uncheck("Remember me")` | `uncheck("Remember me")` | Unticks a checkbox, or flips a switch off |
 | `Select("Country", "Denmark")` | `select("Country", "Denmark")` | Picks from a dropdown |
 | `Attach("Avatar", "me.png")` | `attach("Avatar", "me.png")` | Uploads a file |
+| `Attach("Photos", "a.png", "b.png")` | `attach_many("Photos", ["a.png", "b.png"])` | Uploads several files |
 | `Within("#post-7", …)` | `within("#post-7", …)` | Works inside one part of the page |
 | `WaitUpTo(time.Minute)` | `wait_up_to(1.minutes())` | Gives the next steps longer than five seconds |
 | `Back()` `Forward()` `Refresh()` | `back()` `forward()` `refresh()` | Uses the browser's own buttons |
@@ -228,7 +229,9 @@ Yes. GitHub's Ubuntu, Windows, and macOS runners come with Chrome, so `go test .
 
 - **Pages that take over five seconds to load** still time out, even with `WaitUpTo`, until the next browser-driver release. Waiting for something to appear on a page that has already loaded isn't affected.
 - **Server-sent events in Laravel Go** reach the browser all at once when the response finishes, rather than one by one.
-- **Logging out in Laravel Rust** has no effect on a page that uses `acting_as`. To test logging out, sign in through your own login form first.
+- **Logging out** has no effect while a test uses `ActingAs` or `acting_as`, because they log the user in on every request. To test logging out, sign in through your own login form first.
+- **Links that open a new tab** open in the same one, so your test can carry on there. A tab that JavaScript opens by itself can't be tested yet.
+- **Iframes and shadow DOM** can't be seen into yet, so text and buttons inside them aren't found.
 
 ## License
 

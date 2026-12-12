@@ -360,6 +360,16 @@ impl Steps {
         self
     }
 
+    /// Choose several files in a file field that takes more than one, as in
+    /// `attach_many("Photos", ["a.png", "b.png"])`.
+    #[track_caller]
+    pub fn attach_many<P: Into<PathBuf>>(self, field: impl Into<String>, files: impl IntoIterator<Item = P>) -> Self {
+        let field = field.into();
+        let files = files.into_iter().map(Into::into).collect();
+
+        self.then(format!("attach files to {field:?}"), Action::Attach { field, files })
+    }
+
     /// Type into a field or element key by key, after what's already there. Put special keys in
     /// braces, as in `keys("Search", ["laravel", "{enter}"])`.
     #[track_caller]
@@ -464,6 +474,12 @@ impl Page {
         self.steps().acting_as(user)
     }
 
+    /// Choose several files in a file field. See [`Steps::attach_many`].
+    #[track_caller]
+    pub fn attach_many<P: Into<PathBuf>>(&self, field: impl Into<String>, files: impl IntoIterator<Item = P>) -> Steps {
+        self.steps().attach_many(field, files)
+    }
+
     /// Type into a field or element key by key. See [`Steps::keys`].
     #[track_caller]
     pub fn keys<K: AsRef<str>>(&self, field: impl Into<String>, keys: impl IntoIterator<Item = K>) -> Steps {
@@ -536,11 +552,11 @@ impl Page {
                 } else {
                     format!("{}/{}", self.tab.server.url, path.trim_start_matches('/'))
                 };
-                self.send("goto", json!({ "url": url })).await?;
+                self.open_url(&url).await?;
             }
             Action::Refresh => {
                 let url = self.send("url", Value::Null).await?;
-                self.send("goto", json!({ "url": url })).await?;
+                self.open_url(url.as_str().unwrap_or_default()).await?;
             }
             Action::Send(command, payload) => {
                 self.send(command, payload.clone()).await?;
@@ -589,6 +605,20 @@ impl Page {
                     return Err(error.into());
                 }
             }
+        }
+
+        Ok(())
+    }
+
+    async fn open_url(&self, url: &str) -> Result<(), Problem> {
+        // Chrome only scrolls when it's sent to a "#section" of the page that's open, so that's
+        // reloaded.
+        if url.contains('#') && self.ask("moveTo", &json!([url]), &[]).await? == true {
+            let expression = "globalThis.__reloading = true; location.reload()";
+            self.send("evaluate", json!({ "expression": expression })).await?;
+            self.ask("reloaded", &json!([]), &[]).await?;
+        } else {
+            self.send("goto", json!({ "url": url })).await?;
         }
 
         Ok(())
@@ -711,10 +741,18 @@ impl Page {
         for error in self.console_errors().await {
             let _ = writeln!(report, "JavaScript:   {error}");
         }
-        // Chrome can't take a picture behind a dialog: it would wait for someone to answer it.
+        // Chrome can't take a picture behind a dialog: it would wait for someone to answer it. Nor can
+        // it of a tab that a script opened another in front of, so it doesn't get long.
         let path = screenshot_path();
         if self.send("dialog", Value::Null).await == Ok(Value::Null)
-            && self.send("screenshot", json!({ "path": path })).await.is_ok()
+            && self
+                .tab
+                .connection
+                .lock()
+                .await
+                .send_within(Duration::from_secs(5), "screenshot", json!({ "path": path }))
+                .await
+                .is_ok()
         {
             let _ = writeln!(report, "Screenshot:   {}", path.display());
         }
