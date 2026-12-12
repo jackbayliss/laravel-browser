@@ -402,15 +402,15 @@ func TestFailuresSayWhatToDo(t *testing.T) {
 
 // Each language packages only its own directory, so each has a copy of the script.
 func TestGoAndRustFindThingsTheSameWay(t *testing.T) {
-	ours, err := os.ReadFile("page.js")
+	goCopy, err := os.ReadFile("page.js")
 	if err != nil {
 		t.Fatal(err)
 	}
-	theirs, err := os.ReadFile("../rust/src/page.js")
+	rustCopy, err := os.ReadFile("../rust/src/page.js")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if string(ours) != string(theirs) {
+	if string(goCopy) != string(rustCopy) {
 		t.Error("go/page.js and rust/src/page.js differ: copy the one you changed over the other")
 	}
 }

@@ -4,7 +4,7 @@ Browser tests for Laravel for Go (`go/`) and Laravel for Rust (`rust/`). `README
 
 ## How it works
 
-**[browser-driver](https://github.com/jackbayliss/browser-driver) controls Chrome. This repository doesn't.** It's our own project, in a repository of its own: a program called `driverd` that opens pages, clicks, types, and takes screenshots. This repository is the simple API on top:
+**[browser-driver](https://github.com/jackbayliss/browser-driver) controls Chrome. This repository doesn't.** browser-driver is my own project too, in its own repository. It's a program called `driverd` that opens pages, clicks, types, and takes screenshots. This repository is the simple API on top:
 
 ```
 test → go/ or rust/ → driverd → Chrome → the test's own application

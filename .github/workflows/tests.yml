@@ -5,8 +5,8 @@ on:
     branches: [main]
   pull_request:
   schedule:
-    # Weekly, on the newest dependencies, so a Laravel or Chrome release that breaks us shows up here
-    # before anyone upgrades into it.
+    # Weekly, on the newest dependencies, so a Laravel or Chrome release that breaks this package shows
+    # up here before anyone upgrades into it.
     - cron: '0 4 * * 1'
   workflow_dispatch:
 
@@ -58,7 +58,7 @@ jobs:
         run: |
           go mod tidy -diff
           go vet ./...
-          # Staticcheck crashes on the generic method our test application calls, so it skips tests.
+          # Staticcheck crashes on a generic method the test application calls, so it skips tests.
           go run honnef.co/go/tools/cmd/staticcheck@2026.2.2 -tests=false ./...
 
       - name: Test

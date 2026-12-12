@@ -222,7 +222,7 @@ Yes. Your tests run in real Chrome, so the JavaScript runs exactly as it does fo
 
 ### Does it work in GitHub Actions?
 
-Yes. GitHub's Ubuntu, Windows, and macOS runners come with Chrome, so `go test ./...` or `cargo test` is all your workflow needs. We test on all three.
+Yes. GitHub's Ubuntu, Windows, and macOS runners come with Chrome, so `go test ./...` or `cargo test` is all your workflow needs. Laravel Browser itself is tested on all three.
 
 ## Good to know
 
