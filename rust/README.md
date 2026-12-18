@@ -306,6 +306,16 @@ You don't need any of these. They're environment variables, and aren't read from
 
 No, Laravel Dusk is a PHP package. Laravel Browser gives you the same kind of browser tests, written in Rust, right next to the rest of your test suite.
 
+### Which versions of Laravel for Rust does it support?
+
+Every version from 0.1 to 0.4. Cargo uses the one your app already has.
+
+If your tests say ``no method named `visit` found``, `cargo update` has added a newer Laravel next to your app's own. Set it back to the version your app uses:
+
+```shell
+cargo update laravel-rust@0.4.0 --precise 0.3.0
+```
+
 ### Can I use this with Laravel for PHP?
 
 You don't need to. [browser-driver](https://github.com/jackbayliss/browser-driver) has its own PHP package, which runs the Laravel Dusk and Pest browser tests you already have.

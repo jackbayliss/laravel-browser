@@ -179,6 +179,62 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  # The Rust suite again, on each older Laravel for Rust that rust/Cargo.toml allows. Cargo.lock has the newest.
+  laravel:
+    name: Laravel for Rust ${{ matrix.laravel }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    strategy:
+      fail-fast: false
+      matrix:
+        laravel: [0.1.0, 0.2.0, 0.3.0]
+
+    defaults:
+      run:
+        shell: bash
+        working-directory: rust
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+
+      # The two crates have to match, or the tests would have two different `Application` types.
+      - name: Use Laravel for Rust ${{ matrix.laravel }}
+        env:
+          LARAVEL: ${{ matrix.laravel }}
+        run: |
+          newest="$(cargo metadata --locked --format-version 1 | jq -r '.packages[] | select(.name == "laravel-rust") | .version')"
+          cargo update laravel-rust --precise "$LARAVEL"
+          cargo update "laravel-rust-http@$newest" --precise "$LARAVEL"
+
+      # Only the test application differs: the crate itself is the same for every version.
+      - name: Write its migrations as Laravel for Rust 0.1 and 0.2 do
+        if: matrix.laravel == '0.1.0' || matrix.laravel == '0.2.0'
+        run: sed -i -E 's/\bTransaction\b/AnyTransaction/g' tests/migrations/*.rs
+
+      - name: Register its migrations as Laravel for Rust 0.1 does
+        if: matrix.laravel == '0.1.0'
+        run: |
+          sed -i -e '/^laravel::db::migrations!/d' \
+            -e 's|with_migrations(migrations())|with_migrations(laravel::db::migrations!("tests/migrations"))|' tests/app/mod.rs
+
+      - name: Test
+        run: cargo test --locked
+
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: screenshots-laravel-${{ matrix.laravel }}
+          path: screenshots
+          if-no-files-found: ignore
+          retention-days: 7
+
   # What the READMEs promise: a new Laravel application, one install command, and a test that works.
   # It's the workflow they give people to copy, so change them together.
   starter:

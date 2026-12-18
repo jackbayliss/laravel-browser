@@ -1,6 +1,6 @@
 [package]
 name = "laravel-browser"
-version = "0.2.1"
+version = "0.2.2"
 description = "Browser testing for Laravel for Rust. Write end-to-end tests that run in real Chrome and read like plain English, with no setup."
 edition = "2024"
 rust-version = "1.99"
@@ -12,10 +12,10 @@ categories = ["development-tools::testing", "web-programming"]
 include = ["/src", "/LICENSE"]
 
 [dependencies]
-laravel-rust = { version = "0.3", default-features = false }
+laravel-rust = { version = ">=0.1, <0.5", default-features = false }
 # Only for `acting_as` and server errors: the types a test request uses to carry its user and its
 # reports aren't exported by `laravel-rust` itself.
-laravel_http = { package = "laravel-rust-http", version = "0.3", default-features = false }
+laravel_http = { package = "laravel-rust-http", version = ">=0.1, <0.5", default-features = false }
 # The client the framework already builds, with the same features, so it costs nothing to add.
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
 serde_json = "1"
@@ -25,7 +25,7 @@ tower = { version = "0.5", features = ["util"] }
 
 [dev-dependencies]
 futures-util = "0.3"
-laravel-rust = { version = "0.3", features = ["database-sqlite"] }
+laravel-rust = { version = ">=0.1, <0.5", features = ["database-sqlite"] }
 serde = { version = "1", features = ["derive"] }
 tempfile = "3"
 

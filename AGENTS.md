@@ -40,6 +40,10 @@ Write it as Laravel would: expressive names, short functions, and comments that 
 
 Each step fails on the test's own line, so start it with `t.Helper()` in Go, and mark it `#[track_caller]` in Rust. `laravel_http` is internal to Laravel for Rust and can change in any release, so use it only for what `laravel` doesn't export.
 
+## Laravel for Rust versions
+
+An app and this crate have to share one `laravel-rust`, or `visit` isn't found on the app's `Application`. So `rust/Cargo.toml` allows a range of versions, the same for `laravel-rust` and `laravel-rust-http`. When a new one is released, raise the end of the range, update `Cargo.lock` to it, add the one before it to the `laravel` job in `tests.yml`, and change the versions in the READMEs. Only drop an old version when it can't be supported, and release that as a breaking change.
+
 ## Testing
 
 Each step needs two tests: that it works, and that it fails with the right message (`TestFailuresSayWhatToDo` in Go, `failures!` in Rust). Never skip a test to make CI pass.
