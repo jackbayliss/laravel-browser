@@ -81,6 +81,8 @@ Install the crate:
 cargo add --dev laravel-browser
 ```
 
+It's for Laravel for Rust 0.4. If your app is still on 0.3, install `laravel-browser@0.2` instead.
+
 Then create `tests/browser.rs`, and run `cargo test`:
 
 ```rust
@@ -313,16 +315,6 @@ You don't need any of these. They're environment variables, and aren't read from
 ### Can I use Laravel Dusk with Laravel for Go or Laravel for Rust?
 
 No, Laravel Dusk is a PHP package. Laravel Browser gives you the same kind of browser tests, written in Go or Rust, right next to the rest of your test suite.
-
-### Which versions of Laravel for Rust does it support?
-
-Every version from 0.1 to 0.4. Cargo uses the one your app already has.
-
-If your tests say ``no method named `visit` found``, `cargo update` has added a newer Laravel next to your app's own. Set it back to the version your app uses:
-
-```shell
-cargo update laravel-rust@0.4.0 --precise 0.3.0
-```
 
 ### Can I use this with Laravel for PHP?
 
