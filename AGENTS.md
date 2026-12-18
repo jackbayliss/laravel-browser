@@ -51,6 +51,8 @@ cd rust && cargo fmt --check && cargo clippy --all-targets -- -D warnings && car
 
 ## Releasing
 
-Only the newest Laravel for Rust is supported. When one comes out, raise `laravel-rust` and `laravel-rust-http` together in `rust/Cargo.toml`, change the versions in the READMEs, and release it as a breaking change.
+Versions follow semantic versioning. Until 1.0, a breaking change raises the minor version, and anything else raises the patch.
+
+Only the newest Laravel for Go and Laravel for Rust are supported. When a new minor version of them comes out, raise `go.laravel.com` in `go/go.mod`, and `laravel-rust` and `laravel-rust-http` together in `rust/Cargo.toml`. Then add it to the table under "Which version to install" in all three READMEs, and release it as a breaking change.
 
 Both languages share one version. Set it in `rust/Cargo.toml`, run `cargo check` so `Cargo.lock` has it too, and push that to `main`. Then run the Release workflow from the Actions tab. It runs every test, publishes the crate, and tags `go/vX.Y.Z` for Go, whose module is in a directory. Never tag by hand, as neither registry lets a version be replaced.

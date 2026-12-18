@@ -81,8 +81,6 @@ Install the crate:
 cargo add --dev laravel-browser
 ```
 
-It's for Laravel for Rust 0.4. If your app is still on 0.3, install `laravel-browser@0.2` instead.
-
 Then create `tests/browser.rs`, and run `cargo test`:
 
 ```rust
@@ -99,6 +97,17 @@ The first run downloads browser-driver for you, so it takes a little longer.
 
 > [!TIP]
 > Does your app use Vite? Run `npm run build` first, so there are assets for the browser to load.
+
+## Which version to install
+
+The commands above install the newest version, which is for the newest Laravel. If your app is on an older one, pick the version that matches:
+
+| Your Laravel for Go or Rust | Laravel Browser | Go | Rust |
+| --- | --- | --- | --- |
+| 0.4 | 0.3 | `go get github.com/jackbayliss/laravel-browser/go` | `cargo add --dev laravel-browser` |
+| 0.3 | 0.2 | `go get github.com/jackbayliss/laravel-browser/go@v0.2.1` | `cargo add --dev laravel-browser@0.2` |
+
+Versions follow [semantic versioning](https://semver.org). Until 1.0, a new minor version, such as 0.4.0, can have breaking changes, and a patch, such as 0.3.1, never does. Each one's changes are on the [releases page](https://github.com/jackbayliss/laravel-browser/releases).
 
 ## Finding fields, buttons, and links
 

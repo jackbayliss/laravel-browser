@@ -59,6 +59,17 @@ The first run downloads browser-driver for you, so it takes a little longer.
 
 Does your app use Vite? Run `npm run build` first, so there are assets for the browser to load.
 
+## Which version to install
+
+The command above installs the newest version, which is for the newest Laravel for Go. If your app is on an older one, pick the version that matches:
+
+| Your Laravel for Go | Laravel Browser | Install it with |
+| --- | --- | --- |
+| 0.4 | 0.3 | `go get github.com/jackbayliss/laravel-browser/go` |
+| 0.3 | 0.2 | `go get github.com/jackbayliss/laravel-browser/go@v0.2.1` |
+
+Versions follow [semantic versioning](https://semver.org). Until 1.0, a new minor version, such as 0.4.0, can have breaking changes, and a patch, such as 0.3.1, never does. Each one's changes are on the [releases page](https://github.com/jackbayliss/laravel-browser/releases).
+
 ## Finding fields, buttons, and links
 
 Write what you see. If the label says "Email address", that's the name of the field. If the button says "Sign up", press "Sign up":
