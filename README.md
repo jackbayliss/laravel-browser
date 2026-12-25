@@ -104,7 +104,8 @@ The commands above install the newest version, which is for the newest Laravel. 
 
 | Your Laravel for Go or Rust | Laravel Browser | Go | Rust |
 | --- | --- | --- | --- |
-| 0.4 | 0.3 | `go get github.com/jackbayliss/laravel-browser/go` | `cargo add --dev laravel-browser` |
+| 0.5 | 0.4 | `go get github.com/jackbayliss/laravel-browser/go` | `cargo add --dev laravel-browser` |
+| 0.4 | 0.3 | `go get github.com/jackbayliss/laravel-browser/go@v0.3.0` | `cargo add --dev laravel-browser@0.3` |
 | 0.3 | 0.2 | `go get github.com/jackbayliss/laravel-browser/go@v0.2.1` | `cargo add --dev laravel-browser@0.2` |
 
 Versions follow [semantic versioning](https://semver.org). Until 1.0, a new minor version, such as 0.4.0, can have breaking changes, and a patch, such as 0.3.1, never does. Each one's changes are on the [releases page](https://github.com/jackbayliss/laravel-browser/releases).

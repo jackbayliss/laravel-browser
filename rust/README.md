@@ -57,7 +57,8 @@ The command above installs the newest version, which is for the newest Laravel f
 
 | Your Laravel for Rust | Laravel Browser | Install it with |
 | --- | --- | --- |
-| 0.4 | 0.3 | `cargo add --dev laravel-browser` |
+| 0.5 | 0.4 | `cargo add --dev laravel-browser` |
+| 0.4 | 0.3 | `cargo add --dev laravel-browser@0.3` |
 | 0.3 | 0.2 | `cargo add --dev laravel-browser@0.2` |
 
 Versions follow [semantic versioning](https://semver.org). Until 1.0, a new minor version, such as 0.4.0, can have breaking changes, and a patch, such as 0.3.1, never does. Each one's changes are on the [releases page](https://github.com/jackbayliss/laravel-browser/releases).
