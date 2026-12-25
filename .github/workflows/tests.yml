@@ -167,9 +167,10 @@ jobs:
         env:
           RUSTDOCFLAGS: -D warnings
 
+      # The weekly run has just updated Cargo.lock, which Cargo won't package uncommitted without the flag.
       - name: Check that the published crate builds
         if: runner.os == 'Linux'
-        run: cargo package --locked
+        run: cargo package --locked ${{ github.event_name == 'schedule' && '--allow-dirty' || '' }}
 
       - uses: actions/upload-artifact@v7
         if: failure()
