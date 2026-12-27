@@ -28,8 +28,11 @@
 //! [`wait_up_to`](Steps::wait_up_to) gives a slow page longer. A step that can't be done panics with
 //! what was on the page instead, and the line the step is on.
 
+mod accessibility;
 mod driver;
 mod page;
 mod server;
+mod settings;
 
 pub use page::{Page, Steps, Visit};
+pub use settings::Device;

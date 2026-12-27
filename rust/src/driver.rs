@@ -156,7 +156,7 @@ async fn binary() -> Result<PathBuf> {
     Ok(path)
 }
 
-fn cache() -> PathBuf {
+pub(crate) fn cache() -> PathBuf {
     if let Some(directory) = env("BROWSER_DRIVER_CACHE") {
         return directory.into();
     }
@@ -176,7 +176,7 @@ fn cache() -> PathBuf {
 
 /// Save `url` to `path` once its checksum matches. It's written under a name of its own first, so
 /// test processes that all start at once never run each other's half-written file.
-async fn download(
+pub(crate) async fn download(
     url: &str,
     path: &Path,
     checksum: &str,

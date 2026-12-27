@@ -1,11 +1,13 @@
 use std::fmt::{self, Write as _};
 use std::future::{Future, IntoFuture};
 use std::panic::Location;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::sync::{Arc, Mutex as SyncMutex, PoisonError};
 use std::time::{Duration, Instant};
 
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD;
 use laravel::Application;
 use laravel::auth::Authenticatable;
 use laravel::time::ExactDuration;
@@ -13,8 +15,13 @@ use laravel_http::auth::RequestUser;
 use serde_json::{Value, json};
 use tokio::sync::Mutex;
 
+use crate::accessibility;
 use crate::driver::Connection;
 use crate::server::{Extend, Server};
+use crate::settings::{Device, Emulated, modifier};
+
+/// Stops everything that moves, so the same page always gives the same picture.
+const STILL: &str = "document.head.insertAdjacentHTML('beforeend', '<style id=\"__still\">*, *::before, *::after { animation: none !important; transition: none !important; caret-color: transparent !important; }</style>')";
 
 /// How long each step waits for what it needs, until `wait_up_to` changes it.
 const TIMEOUT: Duration = Duration::from_secs(5);
@@ -28,6 +35,8 @@ const NAVIGATED: [&str; 4] = [
     "Cannot find default execution context",
     "Inspected target navigated or closed",
     "driver runtime missing",
+    // Chrome takes a moment to have a new frame ready.
+    "Cannot find context with specified id",
 ];
 
 /// Opens an application in a browser.
@@ -53,6 +62,7 @@ impl Visit for Application {
             extend: Vec::new(),
             steps: Vec::new(),
             scopes: Vec::new(),
+            frames: Vec::new(),
         }
         .visit(path)
     }
@@ -69,6 +79,9 @@ struct Tab {
     server: Server,
     /// What the page has written to the console, as each entry's level and message.
     console: SyncMutex<Vec<(String, String)>>,
+    emulated: SyncMutex<Emulated>,
+    /// The iframe that the step being taken is in.
+    frame: SyncMutex<Option<String>>,
 }
 
 impl fmt::Debug for Page {
@@ -92,6 +105,8 @@ pub struct Steps {
     extend: Vec<Extend>,
     steps: Vec<Step>,
     scopes: Vec<String>,
+    /// The CSS selectors of the iframes that steps are inside, outermost first.
+    frames: Vec<String>,
 }
 
 impl fmt::Debug for Steps {
@@ -107,6 +122,9 @@ struct Step {
     /// What the step does, as in "couldn't press "Save"".
     what: String,
     scopes: Vec<String>,
+    frames: Vec<String>,
+    /// Whether it sets the browser up, so it can go before the first visit.
+    setting: bool,
     location: &'static Location<'static>,
     action: Action,
 }
@@ -157,6 +175,24 @@ enum Action {
     NoConsoleLogs,
     NoSmoke,
     DialogOpened(String),
+    Device(Device),
+    UserAgent(String),
+    Locale(String),
+    Geolocation(f64, f64),
+    SetCookie(String, String),
+    Network {
+        offline: bool,
+    },
+    Key {
+        name: String,
+        down: bool,
+    },
+    Cookie {
+        name: String,
+        present: bool,
+    },
+    Accessible,
+    ScreenshotMatches(PathBuf),
 }
 
 /// Defines each step on both [`Steps`] and [`Page`], so a chain starts from either.
@@ -527,6 +563,40 @@ steps! {
     fn assert_dialog_opened(message: impl Into<String>) {
         { let message: &String = &message; format!("see the dialog {message:?}") } => Action::DialogOpened(message)
     }
+    /// Cut the browser off from the network.
+    fn offline() {
+        "go offline".to_owned() => Action::Network { offline: true }
+    }
+    /// Connect the browser again.
+    fn online() {
+        "go online".to_owned() => Action::Network { offline: false }
+    }
+    /// Hold "shift", "control", "alt", or "meta" down until `release_key`, for the clicks in between.
+    fn hold_key(key: impl Into<String>) {
+        { let key: &String = &key; format!("hold {key:?}") } => Action::Key { name: key, down: true }
+    }
+    /// Let go of a key that `hold_key` is holding.
+    fn release_key(key: impl Into<String>) {
+        { let key: &String = &key; format!("release {key:?}") } => Action::Key { name: key, down: false }
+    }
+    /// Assert that the browser has a cookie.
+    fn assert_has_cookie(name: impl Into<String>) {
+        { let name: &String = &name; format!("have the cookie {name:?}") } => Action::Cookie { name, present: true }
+    }
+    /// Assert that the browser doesn't have a cookie.
+    fn assert_cookie_missing(name: impl Into<String>) {
+        { let name: &String = &name; format!("not have the cookie {name:?}") } => Action::Cookie { name, present: false }
+    }
+    /// Assert that the page has no serious problems for people who use a screen reader or keyboard,
+    /// such as a field with no label or text that's hard to read.
+    fn assert_no_accessibility_issues() {
+        "pass the accessibility checks".to_owned() => Action::Accessible
+    }
+    /// Assert that the page looks just like the picture at `path`. The first run saves that picture, so
+    /// look at it and commit it. In CI, a missing picture fails.
+    fn assert_screenshot_matches(path: impl Into<PathBuf>) {
+        { let path: &PathBuf = &path; format!("match the screenshot {:?}", path.display()) } => Action::ScreenshotMatches(path)
+    }
 }
 
 fn resize(width: u32, height: u32, mobile: bool) -> Action {
@@ -545,6 +615,8 @@ impl Steps {
         self.steps.push(Step {
             what,
             scopes: self.scopes.clone(),
+            frames: self.frames.clone(),
+            setting: false,
             location: Location::caller(),
             action,
         });
@@ -611,6 +683,114 @@ impl Steps {
         after
     }
 
+    /// Show the page as a phone or tablet would: its size, touch screen, and user agent.
+    #[track_caller]
+    pub fn on(self, device: Device) -> Self {
+        let what = "use the device".to_owned();
+
+        self.set_up(what, Action::Device(device))
+    }
+
+    /// Change what the browser says it is.
+    #[track_caller]
+    pub fn user_agent(self, user_agent: impl Into<String>) -> Self {
+        let user_agent: String = user_agent.into();
+        let what = "change the user agent".to_owned();
+
+        self.set_up(what, Action::UserAgent(user_agent))
+    }
+
+    /// Change the browser's language and region, such as "da-DK".
+    #[track_caller]
+    pub fn locale(self, locale: impl Into<String>) -> Self {
+        let locale: String = locale.into();
+        let what = {
+            let locale: &String = &locale;
+            format!("use the locale {locale:?}")
+        };
+
+        self.set_up(what, Action::Locale(locale))
+    }
+
+    /// Change the browser's time zone, such as "Europe/Copenhagen".
+    #[track_caller]
+    pub fn timezone(self, timezone: impl Into<String>) -> Self {
+        let timezone: String = timezone.into();
+        let what = {
+            let timezone: &String = &timezone;
+            format!("use the time zone {timezone:?}")
+        };
+
+        self.set_up(
+            what,
+            Action::Send(
+                "cdp",
+                json!({ "method": "Emulation.setTimezoneOverride", "params": { "timezoneId": timezone } }),
+            ),
+        )
+    }
+
+    /// Put the browser somewhere, and let the page ask where it is.
+    #[track_caller]
+    pub fn geolocation(self, latitude: f64, longitude: f64) -> Self {
+        let what = "set the location".to_owned();
+
+        self.set_up(what, Action::Geolocation(latitude, longitude))
+    }
+
+    /// Give the browser a cookie for the application.
+    #[track_caller]
+    pub fn set_cookie(self, name: impl Into<String>, value: impl Into<String>) -> Self {
+        let name: String = name.into();
+        let value: String = value.into();
+        let what = {
+            let name: &String = &name;
+            format!("set the cookie {name:?}")
+        };
+
+        self.set_up(what, Action::SetCookie(name, value))
+    }
+
+    /// Run steps inside an iframe, found by a CSS selector:
+    ///
+    /// ```ignore
+    /// page.within_frame("#payment", |frame| frame.fill("Card number", "4242424242424242")).await;
+    /// ```
+    #[track_caller]
+    pub fn within_frame(mut self, selector: impl Into<String>, steps: impl FnOnce(Self) -> Self) -> Self {
+        let selector = selector.into();
+        let what = format!("look within the frame {selector:?}");
+        let outside = std::mem::take(&mut self.scopes);
+        self.frames.push(selector);
+
+        let mut after = steps(self.then(what, Action::Ask("scope", json!([]))));
+        after.frames.pop();
+        after.scopes = outside;
+        after
+    }
+
+    /// Add a step that sets the browser up. Straight after a visit that opens the browser, it goes
+    /// before it, so the first request already has it.
+    #[track_caller]
+    fn set_up(mut self, what: String, action: Action) -> Self {
+        let opening = matches!(self.on, On::Application(_))
+            && self
+                .steps
+                .iter()
+                .all(|step| step.setting || matches!(step.action, Action::Visit(_)));
+        let visit = self
+            .steps
+            .iter()
+            .position(|step| matches!(step.action, Action::Visit(_)));
+        let position = visit.filter(|_| opening).unwrap_or(self.steps.len());
+
+        self = self.then(what, action);
+        let mut step = self.steps.pop().expect("a step was just added");
+        step.setting = true;
+        self.steps.insert(position, step);
+        self
+    }
+
     async fn run(self) -> Page {
         let first = self.steps.first().map_or_else(Location::caller, |step| step.location);
         let page = match self.on {
@@ -623,10 +803,15 @@ impl Steps {
             page.tab.server.extend(extend);
         }
         for step in &self.steps {
-            if let Err(problem) = page.take(step).await {
+            let taken = match page.enter(&step.frames).await {
+                Ok(()) => page.take(step).await,
+                Err(problem) => Err(problem),
+            };
+            if let Err(problem) = taken {
                 page.fail(&step.what, problem, step.location).await;
             }
         }
+        page.leave_frames();
 
         page
     }
@@ -663,6 +848,8 @@ impl Page {
                 connection: Mutex::new(connection),
                 server,
                 console: SyncMutex::default(),
+                emulated: SyncMutex::default(),
+                frame: SyncMutex::default(),
             }),
         })
     }
@@ -673,6 +860,7 @@ impl Page {
             extend: Vec::new(),
             steps: Vec::new(),
             scopes: Vec::new(),
+            frames: Vec::new(),
         }
     }
 
@@ -697,6 +885,48 @@ impl Page {
     #[track_caller]
     pub fn within(&self, selector: impl Into<String>, steps: impl FnOnce(Steps) -> Steps) -> Steps {
         self.steps().within(selector, steps)
+    }
+
+    /// Show the page as a phone or tablet would: its size, touch screen, and user agent.
+    #[track_caller]
+    pub fn on(&self, device: Device) -> Steps {
+        self.steps().on(device)
+    }
+
+    /// Change what the browser says it is.
+    #[track_caller]
+    pub fn user_agent(&self, user_agent: impl Into<String>) -> Steps {
+        self.steps().user_agent(user_agent)
+    }
+
+    /// Change the browser's language and region, such as "da-DK".
+    #[track_caller]
+    pub fn locale(&self, locale: impl Into<String>) -> Steps {
+        self.steps().locale(locale)
+    }
+
+    /// Change the browser's time zone, such as "Europe/Copenhagen".
+    #[track_caller]
+    pub fn timezone(&self, timezone: impl Into<String>) -> Steps {
+        self.steps().timezone(timezone)
+    }
+
+    /// Put the browser somewhere, and let the page ask where it is.
+    #[track_caller]
+    pub fn geolocation(&self, latitude: f64, longitude: f64) -> Steps {
+        self.steps().geolocation(latitude, longitude)
+    }
+
+    /// Give the browser a cookie for the application.
+    #[track_caller]
+    pub fn set_cookie(&self, name: impl Into<String>, value: impl Into<String>) -> Steps {
+        self.steps().set_cookie(name, value)
+    }
+
+    /// Run steps inside an iframe. See [`Steps::within_frame`].
+    #[track_caller]
+    pub fn within_frame(&self, selector: impl Into<String>, steps: impl FnOnce(Steps) -> Steps) -> Steps {
+        self.steps().within_frame(selector, steps)
     }
 
     /// The address of the page.
@@ -778,6 +1008,158 @@ impl Page {
         async move { title.await.as_str().unwrap_or_default().to_owned() }
     }
 
+    /// A cookie's value as the browser has it, or "" if there's no such cookie.
+    #[track_caller]
+    pub fn cookie(&self, name: impl Into<String>) -> impl Future<Output = String> + Send + '_ {
+        let (name, location) = (name.into(), Location::caller());
+
+        async move {
+            match self.cookies().await {
+                Ok(cookies) => cookies
+                    .into_iter()
+                    .find(|(cookie, _)| *cookie == name)
+                    .map(|(_, value)| value)
+                    .unwrap_or_default(),
+                Err(error) => self.fail("read the cookies", error.into(), location).await,
+            }
+        }
+    }
+
+    /// The name and value of each cookie the browser has.
+    async fn cookies(&self) -> Result<Vec<(String, String)>, String> {
+        let cookies = self.send("cookies", Value::Null).await?;
+        let text = |cookie: &Value, key: &str| cookie[key].as_str().unwrap_or_default().to_owned();
+
+        Ok(cookies
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|cookie| (text(cookie, "name"), text(cookie, "value")))
+            .collect())
+    }
+
+    async fn cdp(&self, method: &str, params: Value) -> Result<(), String> {
+        self.send("cdp", json!({ "method": method, "params": params })).await?;
+
+        Ok(())
+    }
+
+    /// Send the user agent and language together, as Chrome takes them.
+    async fn identify(&self) -> Result<(), String> {
+        let (user_agent, locale) = {
+            let emulated = self.tab.emulated.lock().unwrap_or_else(PoisonError::into_inner);
+            (emulated.user_agent.clone(), emulated.locale.clone())
+        };
+        let user_agent = match user_agent {
+            Some(user_agent) => json!(user_agent),
+            None => {
+                self.send("evaluate", json!({ "expression": "navigator.userAgent" }))
+                    .await?
+            }
+        };
+        let mut params = json!({ "userAgent": user_agent });
+        if let Some(locale) = locale {
+            params["acceptLanguage"] = json!(locale);
+        }
+
+        self.cdp("Emulation.setUserAgentOverride", params).await
+    }
+
+    fn emulate(&self, change: impl FnOnce(&mut Emulated)) {
+        change(&mut self.tab.emulated.lock().unwrap_or_else(PoisonError::into_inner));
+    }
+
+    fn leave_frames(&self) {
+        *self.tab.frame.lock().unwrap_or_else(PoisonError::into_inner) = None;
+    }
+
+    /// Point the commands that follow at the innermost of these iframes.
+    async fn enter(&self, frames: &[String]) -> Result<(), Problem> {
+        self.leave_frames();
+
+        for selector in frames {
+            let handle = self.ask("frame", &json!([selector]), &[]).await?;
+            let id = self.send("contentFrame", json!({ "selector": handle })).await?;
+            if id.is_null() {
+                return Err(format!("{selector:?} isn't a frame").into());
+            }
+            *self.tab.frame.lock().unwrap_or_else(PoisonError::into_inner) = id.as_str().map(str::to_owned);
+        }
+
+        Ok(())
+    }
+
+    async fn accessible(&self) -> Result<(), Problem> {
+        let script = accessibility::script().await?;
+        self.send("evaluate", json!({ "expression": format!("{script};void 0") }))
+            .await?;
+        let issues = self
+            .send("evaluate", json!({ "expression": accessibility::CHECK }))
+            .await?;
+        let issues: Vec<&str> = issues
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .collect();
+
+        if issues.is_empty() {
+            Ok(())
+        } else {
+            Err(issues.join("\n").into())
+        }
+    }
+
+    async fn screenshot_matches(&self, path: &Path) -> Result<(), Problem> {
+        let expected = std::fs::read(path).ok();
+        if expected.is_none() && (path.exists() || std::env::var_os("CI").is_some()) {
+            return Err(
+                "there's no picture to compare with. Run the test on your machine to save it, then commit it"
+                    .to_owned()
+                    .into(),
+            );
+        }
+        self.send("evaluate", json!({ "expression": STILL })).await?;
+        let result = match expected {
+            Some(expected) => self.compare_screenshots(&expected).await,
+            None => {
+                let path = std::path::absolute(path).unwrap_or_else(|_| path.to_owned());
+                self.send("screenshot", json!({ "path": path })).await?;
+                Ok(())
+            }
+        };
+        self.send(
+            "evaluate",
+            json!({ "expression": "document.getElementById('__still')?.remove()" }),
+        )
+        .await?;
+
+        result
+    }
+
+    async fn compare_screenshots(&self, expected: &[u8]) -> Result<(), Problem> {
+        let mut actual = screenshot_path().into_os_string().to_string_lossy().into_owned();
+        actual.truncate(actual.len() - ".png".len());
+        actual.push_str("-actual.png");
+        let deadline = Instant::now() + self.tab.connection.lock().await.timeout;
+
+        loop {
+            self.send("screenshot", json!({ "path": actual })).await?;
+            let picture = std::fs::read(&actual).map_err(|error| error.to_string())?;
+            let pictures = json!([STANDARD.encode(expected), STANDARD.encode(picture)]);
+            let difference = self.ask("compareImages", &pictures, &[]).await?;
+            let difference = difference.as_str().unwrap_or_default();
+
+            if difference.is_empty() {
+                let _ = std::fs::remove_file(&actual);
+                return Ok(());
+            }
+            if Instant::now() > deadline {
+                return Err(format!("{difference}\n\nWhat it looks like now: {actual}").into());
+            }
+        }
+    }
+
     #[track_caller]
     fn read(&self, what: String, question: &'static str, args: Value) -> impl Future<Output = String> + Send + '_ {
         let location = Location::caller();
@@ -790,7 +1172,24 @@ impl Page {
         }
     }
 
-    async fn send(&self, command: &str, payload: Value) -> Result<Value, String> {
+    async fn send(&self, command: &str, mut payload: Value) -> Result<Value, String> {
+        let frame = self.tab.frame.lock().unwrap_or_else(PoisonError::into_inner).clone();
+        if let Some(frame) = frame
+            && [
+                "evaluate",
+                "point",
+                "click",
+                "fill",
+                "keys",
+                "drag",
+                "setFiles",
+                "contentFrame",
+            ]
+            .contains(&command)
+        {
+            payload["frame"] = json!(frame);
+        }
+
         self.tab.connection.lock().await.send(command, payload).await
     }
 
@@ -892,6 +1291,82 @@ impl Page {
                     .await?;
             }
             Action::DialogOpened(message) => self.dialog_opened(message).await?,
+            Action::Device(device) => {
+                let (width, height, scale, user_agent) = device.screen();
+                let size = json!({ "width": width, "height": height, "deviceScaleFactor": scale, "mobile": true });
+                self.cdp("Emulation.setDeviceMetricsOverride", size).await?;
+                self.cdp("Emulation.setTouchEmulationEnabled", json!({ "enabled": true }))
+                    .await?;
+                self.emulate(|emulated| emulated.user_agent = Some(user_agent.to_owned()));
+                self.identify().await?;
+            }
+            Action::UserAgent(user_agent) => {
+                self.emulate(|emulated| emulated.user_agent = Some(user_agent.clone()));
+                self.identify().await?;
+            }
+            Action::Locale(locale) => {
+                self.cdp("Emulation.setLocaleOverride", json!({})).await?;
+                self.cdp("Emulation.setLocaleOverride", json!({ "locale": locale }))
+                    .await?;
+                self.emulate(|emulated| emulated.locale = Some(locale.clone()));
+                self.identify().await?;
+            }
+            Action::Geolocation(latitude, longitude) => {
+                self.send("grantPermissions", json!({ "permissions": ["geolocation"] }))
+                    .await?;
+                let place = json!({ "latitude": latitude, "longitude": longitude, "accuracy": 1 });
+                self.cdp("Emulation.setGeolocationOverride", place).await?;
+            }
+            Action::SetCookie(name, value) => {
+                let cookie = json!({ "name": name, "value": value, "url": self.tab.server.url() });
+                self.cdp("Network.setCookie", cookie).await?;
+            }
+            Action::Network { offline } => {
+                self.cdp("Network.enable", json!({})).await?;
+                let conditions =
+                    json!({ "offline": offline, "latency": 0, "downloadThroughput": -1, "uploadThroughput": -1 });
+                self.cdp("Network.emulateNetworkConditions", conditions).await?;
+            }
+            Action::Key { name, down } => {
+                let Some((bit, code, key)) = modifier(name) else {
+                    return Err(Problem {
+                        message: format!("there's no key to hold called {name:?}"),
+                        seen: Some(["alt", "control", "meta", "shift"].map(str::to_owned).to_vec()),
+                    });
+                };
+                let mut held = 0;
+                self.emulate(|emulated| {
+                    emulated.modifiers = if *down {
+                        emulated.modifiers | bit
+                    } else {
+                        emulated.modifiers & !bit
+                    };
+                    held = emulated.modifiers;
+                });
+                let event = json!({
+                    "type": if *down { "rawKeyDown" } else { "keyUp" },
+                    "key": key,
+                    "code": format!("{key}Left"),
+                    "windowsVirtualKeyCode": code,
+                    "modifiers": held,
+                });
+                self.cdp("Input.dispatchKeyEvent", event).await?;
+            }
+            Action::Cookie { name, present } => {
+                let names: Vec<String> = self.cookies().await?.into_iter().map(|(name, _)| name).collect();
+                match (names.contains(name), present) {
+                    (false, true) => {
+                        return Err(Problem {
+                            message: format!("there's no cookie {name:?}"),
+                            seen: Some(names),
+                        });
+                    }
+                    (true, false) => return Err(format!("there's a cookie {name:?}").into()),
+                    _ => {}
+                }
+            }
+            Action::Accessible => self.accessible().await?,
+            Action::ScreenshotMatches(path) => self.screenshot_matches(path).await?,
         }
 
         Ok(())
@@ -929,8 +1404,20 @@ impl Page {
                 return Ok(false);
             };
 
-            let mut request = payload.clone();
+            let mut request = match payload {
+                Value::Null => json!({}),
+                payload => payload.clone(),
+            };
             request["selector"] = json!(element);
+            let held = self
+                .tab
+                .emulated
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .modifiers;
+            if command == "click" && held != 0 {
+                request["modifiers"] = json!(held);
+            }
             match self.send(command, request).await {
                 Ok(_) => return Ok(true),
                 // The page swapped the element for a new copy just after it was found, so nothing has
