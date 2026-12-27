@@ -30,7 +30,7 @@ const TIMEOUT: Duration = Duration::from_secs(5);
 const RUNTIME: &str = include_str!("page.js");
 
 /// Errors that mean the page went away, rather than that something failed.
-const NAVIGATED: [&str; 4] = [
+const NAVIGATED: [&str; 5] = [
     "Execution context was destroyed",
     "Cannot find default execution context",
     "Inspected target navigated or closed",
