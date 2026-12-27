@@ -539,6 +539,79 @@ async fn failure_of<T: std::fmt::Debug>(steps: impl Future<Output = T>) -> Strin
 }
 
 /// Every step fails when it should. A step that can't fail proves nothing.
+#[laravel::test(app = application)]
+async fn more_ways_to_use_a_page(app: Application) {
+    app.visit("/pages/coverage")
+        .double_click("Twice")
+        .assert_see_in("#said", "twice")
+        .right_click("Options")
+        .assert_see_in("#said", "context")
+        .drag("#card", "#done")
+        .assert_see_in("#said", "dropped")
+        .drag_by("#handle", 30, 10)
+        .assert_see_in("#said", "moved 30 10")
+        .clear("Name")
+        .assert_value("Name", "")
+        .scroll_to("Far away")
+        .assert_script("window.scrollY > 0", true)
+        .assert_dont_see("Hidden until hovered")
+        .hover("Menu")
+        .assert_see("Hidden until hovered")
+        .await;
+}
+
+#[laravel::test(app = application)]
+async fn more_assertions(app: Application) {
+    let page = app
+        .visit("/pages/coverage?sort=name#top")
+        .assert_dont_see_in("h1, #said", "nothing like this")
+        .assert_see_anything_in(".docs")
+        .assert_see_nothing_in("#empty")
+        .assert_see_link("Docs")
+        .assert_dont_see_link("Pricing")
+        .assert_path_is_not("/")
+        .assert_path_begins_with("/pages")
+        .assert_path_ends_with("coverage")
+        .assert_path_contains("es/cov")
+        .assert_url_is("/pages/coverage?sort=name#top")
+        .assert_fragment_is("top")
+        .assert_fragment_is_not("bottom")
+        .assert_fragment_begins_with("to")
+        .assert_title_contains("Coverage")
+        .assert_query_string_present("sort")
+        .assert_query_string_has("sort", "name")
+        .assert_query_string_missing("page")
+        .assert_attribute(".docs", "href", "/pages/second")
+        .assert_attribute_contains(".docs", "rel", "help")
+        .assert_attribute_doesnt_contain(".docs", "rel", "nofollow")
+        .assert_attribute_missing(".docs", "target")
+        .assert_aria_attribute(".docs", "label", "Read the docs")
+        .assert_data_attribute(".docs", "kind", "guide")
+        .assert_present("#hidden")
+        .assert_not_present("#nowhere")
+        .assert_not_focused("Name")
+        .click("Name")
+        .assert_focused("Name")
+        .assert_selected("Colour", "Green")
+        .assert_not_selected("Colour", "r")
+        .assert_value_is_not("Name", "Abigail")
+        .assert_indeterminate("Some of them")
+        .assert_source_has(r#"data-kind="guide""#)
+        .assert_source_missing("data-nothing")
+        .assert_script("document.title", "Coverage page")
+        .assert_no_broken_images()
+        .assert_no_smoke()
+        .press("Warn soon")
+        .assert_dialog_opened("Later")
+        .accept_dialog()
+        .await;
+
+    assert_eq!(page.value("Name").await, "Taylor");
+    assert_eq!(page.attribute(".docs", "data-kind").await, "guide");
+    assert_eq!(page.title().await, "Coverage page");
+    assert!(page.content().await.contains("Far away"));
+}
+
 macro_rules! failures {
     ($($name:ident: $path:literal $(. $step:ident($($argument:expr),*))+ => [$($want:literal),+],)*) => {
         mod failures {
@@ -609,6 +682,7 @@ failures! {
     enabled: "/pages/fields".assert_enabled("Publish") => ["\"Publish\" is disabled"],
     enabled_nothing: "/register".assert_enabled("Register") => ["there's no field or button \"Register\"", "\"Name\", \"Email\", \"Password\", \"Sign up\""],
     disabled: "/pages/fields".assert_disabled("Save") => ["\"Save\" is enabled"],
+    more_assert_attribute_contains: "/pages/coverage".wait_up_to(1.second()).assert_attribute_contains(".docs", "rel", "zzz") => ["is \"help noopener\""],
     a_server_error: "/broken".assert_see("Printed") => ["Server error: GET /broken: the printer is on fire"],
     javascript: "/pages/clicks".press("Break").assert_no_javascript_errors() => ["nothing is not defined"],
     an_open_dialog: "/pages/clicks".press("Ask").assert_see("All") => ["the page is showing the confirm \"Sure?\"", "accept_dialog"],

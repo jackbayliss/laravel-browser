@@ -4,7 +4,7 @@
 // It builds on the runtime that browser-driver puts in every page (globalThis.__driver), and
 // answers { ok: true, value } or { ok: false, message, seen }. It only throws when the page goes
 // away underneath it, which the clients take as "ask again on the next page".
-(async ({ action, args, scopes, timeout }) => {
+(async ({ action, args, scopes, timeout }, script) => {
     const driver = globalThis.__driver;
 
     if (!driver || !document.documentElement) {
@@ -367,6 +367,34 @@
 
     const valueOf = (el) => el instanceof HTMLSelectElement || 'value' in el ? el.value : tidy(el.textContent);
 
+    // Checks the first thing a CSS selector finds, hidden or not.
+    const elementHolds = (selector, check) => holds(() => {
+        if (!isSelector(css(selector))) return `${quote(selector)} isn't a CSS selector`;
+
+        const el = queryAll(root() ?? document.createDocumentFragment(), css(selector))[0];
+
+        return el ? check(el) : `${quote(selector)} isn't on the page`;
+    });
+
+    // The parts of the address, and the title, which are all compared the same ways.
+    const parts = {
+        path: () => location.pathname,
+        URL: () => location.href,
+        fragment: () => location.hash.slice(1),
+        title: () => tidy(document.title),
+    };
+
+    const comparisons = {
+        is: [(actual, expected) => actual === expected, 'be'],
+        isNot: [(actual, expected) => actual !== expected, "isn't"],
+        beginsWith: [(actual, expected) => actual.startsWith(expected), 'begin with'],
+        endsWith: [(actual, expected) => actual.endsWith(expected), 'end with'],
+        contains: [(actual, expected) => actual.includes(expected), 'contain'],
+    };
+
+    const linksNamed = (text) => queryAll(root() ?? document, 'a[href]')
+        .filter((el) => isVisible(el) && nameOfButton(el).some((name) => within(name, text)));
+
     const actions = {
         press: (name) => clickable(() => find('button', name), 'button', name, seenOf.button),
 
@@ -607,6 +635,119 @@
             const el = await until(() => visibleAll(selector)[0]);
 
             return el ? ok(textOf(el)) : failed(`${quote(selector)} ${isSelector(css(selector)) ? "isn't on the page" : "isn't a CSS selector"}`);
+        },
+        dontSeeIn: (selector, text) => elementHolds(selector, (el) => isVisible(el) && sees(el, text)
+            ? `${quote(selector)} says ${quote(text)}` : null),
+
+        seeAnythingIn: (selector) => elementHolds(selector, (el) => textOf(el) === '' ? `${quote(selector)} says nothing` : null),
+
+        seeNothingIn: (selector) => elementHolds(selector, (el) => textOf(el) === '' ? null : `${quote(selector)} says ${quote(excerpt(el))}`),
+
+        seeLink: (text, want) => holds(() => (linksNamed(text).length > 0) === want
+            ? null : `there's ${want ? 'no' : 'a'} link ${quote(text)}`),
+
+        compare: (part, comparison, expected) => holds(() => {
+            const [matches, words] = comparisons[comparison];
+            const actual = parts[part]();
+
+            if (matches(actual, expected)) return null;
+
+            return comparison === 'isNot'
+                ? `the ${part} is ${quote(actual)}`
+                : `the ${part} is ${quote(actual)}, but it should ${words} ${quote(expected)}`;
+        }),
+
+        query: (name, value, want) => holds(() => {
+            const query = new URLSearchParams(location.search);
+            const found = query.has(name) && (value === null || query.getAll(name).includes(value));
+
+            if (found === want) return null;
+
+            const described = value === null ? quote(name) : `${quote(name)} set to ${quote(value)}`;
+
+            return `the query string ${want ? "doesn't have" : 'has'} ${described}: it's ${quote(location.search)}`;
+        }),
+
+        attribute: (selector, name, comparison, expected) => elementHolds(selector, (el) => {
+            const actual = el.getAttribute(name);
+
+            if (comparison === 'missing') return actual === null ? null : `${quote(selector)} has the attribute ${quote(name)}`;
+            if (actual === null) return `${quote(selector)} has no attribute ${quote(name)}`;
+
+            const passes = { is: actual === expected, contains: actual.includes(expected), lacks: !actual.includes(expected) };
+
+            return passes[comparison] ? null : `the attribute ${quote(name)} of ${quote(selector)} is ${quote(actual)}`;
+        }),
+
+        present: (selector, want) => holds(() => {
+            if (!isSelector(css(selector))) return `${quote(selector)} isn't a CSS selector`;
+
+            const found = queryAll(root() ?? document.createDocumentFragment(), css(selector)).length > 0;
+
+            return found === want ? null : `${quote(selector)} ${want ? "isn't" : 'is'} on the page`;
+        }),
+
+        focused: (name, want) => fieldHolds(name, undefined, (el) => (el.getRootNode().activeElement === el) === want
+            ? null : `${quote(name)} ${want ? "doesn't have" : 'has'} the focus`),
+
+        selected: (name, value, want) => fieldHolds(name, 'select', (el) => {
+            const chosen = [...el.selectedOptions].some((o) => o.value === value || same(o.text, value));
+
+            return chosen === want ? null : `the list ${quote(name)} ${want ? "doesn't have" : 'has'} ${quote(value)} selected`;
+        }),
+
+        indeterminate: (name) => fieldHolds(name, TOGGLES, (el) => el.indeterminate || el.getAttribute('aria-checked') === 'mixed'
+            ? null : `${quote(name)} isn't indeterminate`),
+
+        source: (html, want) => holds(() => document.documentElement.outerHTML.includes(html) === want
+            ? null : `the page's HTML ${want ? "doesn't have" : 'has'} ${quote(html)}`),
+
+        async script(expected) {
+            let actual;
+
+            let passes = false;
+
+            do {
+                actual = JSON.stringify(await script()) ?? 'null';
+                passes = actual === JSON.stringify(expected);
+            } while (!passes && performance.now() < deadline && await new Promise((resolve) => setTimeout(() => resolve(true), 16)));
+
+            return passes ? ok() : failed(`the script returned ${actual}, not ${JSON.stringify(expected)}`);
+        },
+
+        noBrokenImages: () => holds(() => {
+            const broken = queryAll(root() ?? document, 'img').find((img) => !img.complete || (img.getAttribute('src') && img.naturalWidth === 0));
+
+            return broken ? `the image ${quote(broken.getAttribute('src'))} didn't load` : null;
+        }),
+
+        // Waits out the time for a dialog, which stops the page answering at all when it opens.
+        async dialog() {
+            await until(() => false);
+
+            return failed('no dialog opened');
+        },
+
+        async valueOfField(name) {
+            const el = await until(() => find('field', name));
+
+            return el ? ok(valueOf(el)) : missing('field', name, seenOf.field());
+        },
+
+        async attributeOf(selector, name) {
+            const el = await until(() => queryAll(root() ?? document, css(selector))[0]);
+
+            return el ? ok(el.getAttribute(name) ?? '') : failed(`${quote(selector)} isn't on the page`);
+        },
+
+        async scrollTo(name) {
+            const el = await until(() => find('clickable', name));
+
+            if (!el) return missing('element', name, seenOf.clickable());
+
+            el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
+
+            return ok();
         },
     };
 

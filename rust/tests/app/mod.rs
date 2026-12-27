@@ -110,6 +110,9 @@ fn web(route: &mut Router) {
     route.get("/pages/fields", async || {
         Html(include_str!("../../../fixtures/fields.html"))
     });
+    route.get("/pages/coverage", async || {
+        Html(include_str!("../../../fixtures/coverage.html"))
+    });
     route.get("/pages/clicks", async || {
         Html(include_str!("../../../fixtures/clicks.html"))
     });

@@ -530,6 +530,13 @@ type answer struct {
 func (p *Page) run(what, action string, args ...any) json.RawMessage {
 	p.t.Helper()
 
+	return p.runScript(what, "undefined", action, args...)
+}
+
+// runScript also gives the page a JavaScript expression, as a function so that nothing needs eval.
+func (p *Page) runScript(what, expression, action string, args ...any) json.RawMessage {
+	p.t.Helper()
+
 	if args == nil {
 		args = []any{}
 	}
@@ -547,7 +554,7 @@ func (p *Page) run(what, action string, args ...any) json.RawMessage {
 		}
 
 		var reply *answer
-		err = p.tab.send("evaluate", map[string]any{"expression": "(" + runtimeJS + ")(" + string(question) + ")"}, &reply)
+		err = p.tab.send("evaluate", map[string]any{"expression": "(" + runtimeJS + ")(" + string(question) + ", () => (" + expression + "))"}, &reply)
 		switch {
 		case err != nil && navigated(err) && time.Now().Before(deadline):
 			time.Sleep(5 * time.Millisecond)

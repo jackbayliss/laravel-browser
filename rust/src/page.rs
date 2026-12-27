@@ -67,7 +67,8 @@ pub struct Page {
 struct Tab {
     connection: Mutex<Connection>,
     server: Server,
-    console: SyncMutex<Vec<String>>,
+    /// What the page has written to the console, as each entry's level and message.
+    console: SyncMutex<Vec<(String, String)>>,
 }
 
 impl fmt::Debug for Page {
@@ -135,6 +136,31 @@ enum Action {
     PathIs(String),
     NoJavaScriptErrors,
     WaitUpTo(Duration),
+    Hover(String),
+    Drag {
+        from: String,
+        to: String,
+    },
+    DragBy {
+        name: String,
+        offset: [i32; 2],
+    },
+    Compare {
+        part: &'static str,
+        comparison: &'static str,
+        expected: String,
+    },
+    ValueIsNot {
+        field: String,
+        value: String,
+    },
+    Script {
+        javascript: String,
+        expected: Value,
+    },
+    NoConsoleLogs,
+    NoSmoke,
+    DialogOpened(String),
 }
 
 /// Defines each step on both [`Steps`] and [`Page`], so a chain starts from either.
@@ -323,6 +349,188 @@ steps! {
     }
     /// Assert that nothing has gone wrong in the page's JavaScript so far.
     fn assert_no_javascript_errors() { "run without JavaScript errors".to_owned() => Action::NoJavaScriptErrors }
+    /// Click something twice, named by its text.
+    fn double_click(name: impl Into<String>) {
+        { let name: &String = &name; format!("double click {name:?}") } => Action::Act { find: "click", args: json!([name]), command: "click", payload: json!({ "clickCount": 2 }) }
+    }
+    /// Open the context menu of something, named by its text.
+    fn right_click(name: impl Into<String>) {
+        { let name: &String = &name; format!("right click {name:?}") } => Action::Act { find: "click", args: json!([name]), command: "click", payload: json!({ "button": "right" }) }
+    }
+    /// Put the mouse over something, named by its text, as for a menu that opens on hover.
+    fn hover(name: impl Into<String>) {
+        { let name: &String = &name; format!("hover over {name:?}") } => Action::Hover(name)
+    }
+    /// Drag one thing onto another, each named by its text or a CSS selector.
+    fn drag(from: impl Into<String>, to: impl Into<String>) {
+        { let (from, to): (&String, &String) = (&from, &to); format!("drag {from:?} to {to:?}") } => Action::Drag { from, to }
+    }
+    /// Drag something a number of CSS pixels to the right and down. Negative numbers go left and up.
+    fn drag_by(name: impl Into<String>, x: i32, y: i32) {
+        { let name: &String = &name; format!("drag {name:?}") } => Action::DragBy { name, offset: [x, y] }
+    }
+    /// Empty a field, named by its label.
+    fn clear(field: impl Into<String>) {
+        { let field: &String = &field; format!("clear {field:?}") } => Action::Act { find: "fill", args: json!([field, ""]), command: "fill", payload: json!({ "text": "" }) }
+    }
+    /// Scroll until something, named by its text, is in the middle of the page.
+    fn scroll_to(name: impl Into<String>) {
+        { let name: &String = &name; format!("scroll to {name:?}") } => Action::Ask("scrollTo", json!([name]))
+    }
+    /// Assert that the part of the page a CSS selector finds doesn't show some text.
+    fn assert_dont_see_in(selector: impl Into<String>, text: impl Into<String>) {
+        { let (selector, text): (&String, &String) = (&selector, &text); format!("not see {text:?} in {selector:?}") } => Action::Ask("dontSeeIn", json!([selector, text]))
+    }
+    /// Assert that the part of the page a CSS selector finds says something.
+    fn assert_see_anything_in(selector: impl Into<String>) {
+        { let selector: &String = &selector; format!("see anything in {selector:?}") } => Action::Ask("seeAnythingIn", json!([selector]))
+    }
+    /// Assert that the part of the page a CSS selector finds says nothing.
+    fn assert_see_nothing_in(selector: impl Into<String>) {
+        { let selector: &String = &selector; format!("see nothing in {selector:?}") } => Action::Ask("seeNothingIn", json!([selector]))
+    }
+    /// Assert that the page has a link with this name.
+    fn assert_see_link(text: impl Into<String>) {
+        { let text: &String = &text; format!("see the link {text:?}") } => Action::Ask("seeLink", json!([text, true]))
+    }
+    /// Assert that the page doesn't have a link with this name.
+    fn assert_dont_see_link(text: impl Into<String>) {
+        { let text: &String = &text; format!("not see the link {text:?}") } => Action::Ask("seeLink", json!([text, false]))
+    }
+    /// Assert that the page doesn't stay at a path.
+    fn assert_path_is_not(path: impl Into<String>) {
+        { let path: &String = &path; format!("not be at {path:?}") } => Action::Compare { part: "path", comparison: "isNot", expected: path }
+    }
+    /// Assert what the path begins with.
+    fn assert_path_begins_with(prefix: impl Into<String>) {
+        { let prefix: &String = &prefix; format!("be under {prefix:?}") } => Action::Compare { part: "path", comparison: "beginsWith", expected: prefix }
+    }
+    /// Assert what the path ends with.
+    fn assert_path_ends_with(suffix: impl Into<String>) {
+        { let suffix: &String = &suffix; format!("be at a path ending {suffix:?}") } => Action::Compare { part: "path", comparison: "endsWith", expected: suffix }
+    }
+    /// Assert that the path contains some text.
+    fn assert_path_contains(part: impl Into<String>) {
+        { let part: &String = &part; format!("be at a path with {part:?}") } => Action::Compare { part: "path", comparison: "contains", expected: part }
+    }
+    /// Assert the whole address, which may be a path or one of the application's own links.
+    fn assert_url_is(url: impl Into<String>) {
+        { let url: &String = &url; format!("be at {url:?}") } => Action::Compare { part: "URL", comparison: "is", expected: url }
+    }
+    /// Assert the part of the address after "#".
+    fn assert_fragment_is(fragment: impl Into<String>) {
+        { let fragment: &String = &fragment; format!("have the fragment {fragment:?}") } => Action::Compare { part: "fragment", comparison: "is", expected: fragment }
+    }
+    /// Assert that the part of the address after "#" is something else.
+    fn assert_fragment_is_not(fragment: impl Into<String>) {
+        { let fragment: &String = &fragment; format!("not have the fragment {fragment:?}") } => Action::Compare { part: "fragment", comparison: "isNot", expected: fragment }
+    }
+    /// Assert what the part of the address after "#" begins with.
+    fn assert_fragment_begins_with(prefix: impl Into<String>) {
+        { let prefix: &String = &prefix; format!("have a fragment beginning {prefix:?}") } => Action::Compare { part: "fragment", comparison: "beginsWith", expected: prefix }
+    }
+    /// Assert that the page's title contains some text.
+    fn assert_title_contains(text: impl Into<String>) {
+        { let text: &String = &text; format!("have a title with {text:?}") } => Action::Compare { part: "title", comparison: "contains", expected: text }
+    }
+    /// Assert that the query string has a name, with any value.
+    fn assert_query_string_present(name: impl Into<String>) {
+        { let name: &String = &name; format!("have {name:?} in the query string") } => Action::Ask("query", json!([name, Value::Null, true]))
+    }
+    /// Assert that the query string has a name set to a value.
+    fn assert_query_string_has(name: impl Into<String>, value: impl Into<String>) {
+        { let (name, value): (&String, &String) = (&name, &value); format!("have {name:?} set to {value:?} in the query string") } => Action::Ask("query", json!([name, value, true]))
+    }
+    /// Assert that the query string doesn't have a name.
+    fn assert_query_string_missing(name: impl Into<String>) {
+        { let name: &String = &name; format!("not have {name:?} in the query string") } => Action::Ask("query", json!([name, Value::Null, false]))
+    }
+    /// Assert an attribute of what a CSS selector finds.
+    fn assert_attribute(selector: impl Into<String>, name: impl Into<String>, value: impl Into<String>) {
+        { let (selector, name): (&String, &String) = (&selector, &name); format!("check the {} of {selector:?}", name) } => Action::Ask("attribute", json!([selector, name, "is", value]))
+    }
+    /// Assert that an attribute contains some text.
+    fn assert_attribute_contains(selector: impl Into<String>, name: impl Into<String>, value: impl Into<String>) {
+        { let (selector, name): (&String, &String) = (&selector, &name); format!("check the {} of {selector:?}", name) } => Action::Ask("attribute", json!([selector, name, "contains", value]))
+    }
+    /// Assert that an attribute doesn't contain some text.
+    fn assert_attribute_doesnt_contain(selector: impl Into<String>, name: impl Into<String>, value: impl Into<String>) {
+        { let (selector, name): (&String, &String) = (&selector, &name); format!("check the {} of {selector:?}", name) } => Action::Ask("attribute", json!([selector, name, "lacks", value]))
+    }
+    /// Assert that what a CSS selector finds doesn't have an attribute.
+    fn assert_attribute_missing(selector: impl Into<String>, name: impl Into<String>) {
+        { let (selector, name): (&String, &String) = (&selector, &name); format!("check the {} of {selector:?}", name) } => Action::Ask("attribute", json!([selector, name, "missing", ""]))
+    }
+    /// Assert an "aria-" attribute.
+    fn assert_aria_attribute(selector: impl Into<String>, name: impl Into<String>, value: impl Into<String>) {
+        { let (selector, name): (&String, &String) = (&selector, &name); format!("check the {} of {selector:?}", format!("aria-{name}")) } => Action::Ask("attribute", json!([selector, format!("aria-{name}"), "is", value]))
+    }
+    /// Assert a "data-" attribute.
+    fn assert_data_attribute(selector: impl Into<String>, name: impl Into<String>, value: impl Into<String>) {
+        { let (selector, name): (&String, &String) = (&selector, &name); format!("check the {} of {selector:?}", format!("data-{name}")) } => Action::Ask("attribute", json!([selector, format!("data-{name}"), "is", value]))
+    }
+    /// Assert that the page has something a CSS selector finds, hidden or not.
+    fn assert_present(selector: impl Into<String>) {
+        { let selector: &String = &selector; format!("have {selector:?}") } => Action::Ask("present", json!([selector, true]))
+    }
+    /// Assert that the page has nothing a CSS selector finds, even hidden.
+    fn assert_not_present(selector: impl Into<String>) {
+        { let selector: &String = &selector; format!("not have {selector:?}") } => Action::Ask("present", json!([selector, false]))
+    }
+    /// Assert that a field has the focus.
+    fn assert_focused(field: impl Into<String>) {
+        { let field: &String = &field; format!("focus {field:?}") } => Action::Ask("focused", json!([field, true]))
+    }
+    /// Assert that a field doesn't have the focus.
+    fn assert_not_focused(field: impl Into<String>) {
+        { let field: &String = &field; format!("leave {field:?}") } => Action::Ask("focused", json!([field, false]))
+    }
+    /// Assert that an option, named by its text or value, is chosen in a list.
+    fn assert_selected(field: impl Into<String>, option: impl Into<String>) {
+        { let (field, option): (&String, &String) = (&field, &option); format!("have {option:?} selected in {field:?}") } => Action::Ask("selected", json!([field, option, true]))
+    }
+    /// Assert that an option isn't chosen in a list.
+    fn assert_not_selected(field: impl Into<String>, option: impl Into<String>) {
+        { let (field, option): (&String, &String) = (&field, &option); format!("not have {option:?} selected in {field:?}") } => Action::Ask("selected", json!([field, option, false]))
+    }
+    /// Assert that a field holds something else.
+    fn assert_value_is_not(field: impl Into<String>, value: impl Into<String>) {
+        { let (field, value): (&String, &String) = (&field, &value); format!("have something other than {value:?} in {field:?}") } => Action::ValueIsNot { field, value }
+    }
+    /// Assert that a checkbox is neither on nor off.
+    fn assert_indeterminate(field: impl Into<String>) {
+        { let field: &String = &field; format!("have {field:?} indeterminate") } => Action::Ask("indeterminate", json!([field]))
+    }
+    /// Assert that the page's HTML has some text.
+    fn assert_source_has(html: impl Into<String>) {
+        { let html: &String = &html; format!("have {html:?} in its HTML") } => Action::Ask("source", json!([html, true]))
+    }
+    /// Assert that the page's HTML doesn't have some text.
+    fn assert_source_missing(html: impl Into<String>) {
+        { let html: &String = &html; format!("not have {html:?} in its HTML") } => Action::Ask("source", json!([html, false]))
+    }
+    /// Assert that a JavaScript expression comes to be a value, as in
+    /// `assert_script("document.querySelectorAll('li').length", 3)`.
+    fn assert_script(javascript: impl Into<String>, expected: impl Into<Value>) {
+        { let javascript: &String = &javascript; format!("have {javascript:?} return what's expected") } => Action::Script { javascript, expected }
+    }
+    /// Assert that every picture on the page loaded.
+    fn assert_no_broken_images() {
+        "show every image".to_owned() => Action::Ask("noBrokenImages", json!([]))
+    }
+    /// Assert that the page has written nothing to the console.
+    fn assert_no_console_logs() {
+        "run without console logs".to_owned() => Action::NoConsoleLogs
+    }
+    /// Assert that nothing was written to the console, including errors.
+    fn assert_no_smoke() {
+        "run without smoke".to_owned() => Action::NoSmoke
+    }
+    /// Assert that an alert, confirm, or prompt with this message opens. Answer it with
+    /// `accept_dialog`, `answer_dialog`, or `dismiss_dialog`.
+    fn assert_dialog_opened(message: impl Into<String>) {
+        { let message: &String = &message; format!("see the dialog {message:?}") } => Action::DialogOpened(message)
+    }
 }
 
 fn resize(width: u32, height: u32, mobile: bool) -> Action {
@@ -538,6 +746,54 @@ impl Page {
         }
     }
 
+    /// What's in a field, named by its label.
+    #[track_caller]
+    pub fn value(&self, field: impl Into<String>) -> impl Future<Output = String> + Send + '_ {
+        let field = field.into();
+
+        self.read(format!("read {field:?}"), "valueOfField", json!([field]))
+    }
+
+    /// An attribute of the first thing a CSS selector finds, or "" if it hasn't got it.
+    #[track_caller]
+    pub fn attribute(
+        &self,
+        selector: impl Into<String>,
+        name: impl Into<String>,
+    ) -> impl Future<Output = String> + Send + '_ {
+        let (selector, name) = (selector.into(), name.into());
+
+        self.read(format!("read {selector:?}"), "attributeOf", json!([selector, name]))
+    }
+
+    /// The page's HTML.
+    #[track_caller]
+    pub fn content(&self) -> impl Future<Output = String> + Send + '_ {
+        let content = self.script("document.documentElement.outerHTML");
+
+        async move { content.await.as_str().unwrap_or_default().to_owned() }
+    }
+
+    /// The page's title.
+    #[track_caller]
+    pub fn title(&self) -> impl Future<Output = String> + Send + '_ {
+        let title = self.script("document.title");
+
+        async move { title.await.as_str().unwrap_or_default().to_owned() }
+    }
+
+    #[track_caller]
+    fn read(&self, what: String, question: &'static str, args: Value) -> impl Future<Output = String> + Send + '_ {
+        let location = Location::caller();
+
+        async move {
+            match self.ask(question, &args, &[]).await {
+                Ok(value) => value.as_str().unwrap_or_default().to_owned(),
+                Err(problem) => self.fail(&what, problem, location).await,
+            }
+        }
+    }
+
     async fn send(&self, command: &str, payload: Value) -> Result<Value, String> {
         self.tab.connection.lock().await.send(command, payload).await
     }
@@ -597,11 +853,55 @@ impl Page {
                     .await?;
             }
             Action::WaitUpTo(timeout) => self.tab.connection.lock().await.timeout = *timeout,
-            Action::NoJavaScriptErrors => {
-                if let Some(error) = self.console_errors().await.into_iter().next() {
-                    return Err(error.into());
+            Action::NoJavaScriptErrors => self.no_javascript_errors().await?,
+            Action::NoConsoleLogs => self.no_console_logs().await?,
+            Action::NoSmoke => {
+                self.no_javascript_errors().await?;
+                self.no_console_logs().await?;
+            }
+            Action::Hover(name) => {
+                let element = self.element(name, &step.scopes).await?;
+                let point = self.send("point", json!({ "selector": element })).await?;
+                let params = json!({ "type": "mouseMoved", "x": point["x"], "y": point["y"] });
+                self.send("cdp", json!({ "method": "Input.dispatchMouseEvent", "params": params }))
+                    .await?;
+            }
+            Action::Drag { from, to } => {
+                let source = self.element(from, &step.scopes).await?;
+                let target = self.element(to, &step.scopes).await?;
+                self.send("drag", json!({ "selector": source, "target": target }))
+                    .await?;
+            }
+            Action::DragBy { name, offset } => {
+                let element = self.element(name, &step.scopes).await?;
+                self.send("drag", json!({ "selector": element, "offset": offset }))
+                    .await?;
+            }
+            Action::Compare {
+                part,
+                comparison,
+                expected,
+            } => {
+                let server = &self.tab.server;
+                let expected = match *part {
+                    "path" => server.path(expected),
+                    "URL" => server.address(expected),
+                    _ => expected.clone(),
+                };
+                self.ask("compare", &json!([part, comparison, expected]), &step.scopes)
+                    .await?;
+            }
+            Action::ValueIsNot { field, value } => {
+                let actual = self.ask("valueOfField", &json!([field]), &step.scopes).await?;
+                if actual.as_str() == Some(value) {
+                    return Err(format!("the field {field:?} has {value:?}").into());
                 }
             }
+            Action::Script { javascript, expected } => {
+                self.ask_with("script", &json!([expected]), &step.scopes, javascript)
+                    .await?;
+            }
+            Action::DialogOpened(message) => self.dialog_opened(message).await?,
         }
 
         Ok(())
@@ -655,6 +955,17 @@ impl Page {
     /// Ask the page something. Asking changes nothing, so when the page goes away before it
     /// answers, the next page is asked instead.
     async fn ask(&self, action: &str, args: &Value, scopes: &[String]) -> Result<Value, Problem> {
+        self.ask_with(action, args, scopes, "undefined").await
+    }
+
+    /// Ask, and give the page a JavaScript expression, as a function so that nothing needs eval.
+    async fn ask_with(
+        &self,
+        action: &str,
+        args: &Value,
+        scopes: &[String],
+        expression: &str,
+    ) -> Result<Value, Problem> {
         let deadline = Instant::now() + self.tab.connection.lock().await.timeout;
 
         loop {
@@ -663,7 +974,10 @@ impl Page {
                 json!({ "action": action, "args": args, "scopes": scopes, "timeout": left.as_millis() as u64 });
 
             match self
-                .send("evaluate", json!({ "expression": format!("({RUNTIME})({question})") }))
+                .send(
+                    "evaluate",
+                    json!({ "expression": format!("({RUNTIME})({question}, () => ({expression}))") }),
+                )
                 .await
             {
                 Err(error) if !left.is_zero() && NAVIGATED.iter().any(|sign| error.contains(sign)) => {
@@ -695,15 +1009,67 @@ impl Page {
         )
     }
 
+    /// Wait until something can be clicked, and return the driver's handle for it.
+    async fn element(&self, name: &str, scopes: &[String]) -> Result<Value, Problem> {
+        self.ask("click", &json!([name]), scopes).await
+    }
+
+    async fn dialog_opened(&self, message: &str) -> Result<(), Problem> {
+        let mut dialog = self.send("dialog", Value::Null).await?;
+
+        if dialog.is_null() {
+            let timeout = self.tab.connection.lock().await.timeout.as_millis() as u64;
+            let question = json!({ "action": "dialog", "args": [], "scopes": [], "timeout": timeout });
+            // The page stops answering once a dialog opens, so no answer means there's one.
+            let answer = self
+                .send("evaluate", json!({ "expression": format!("({RUNTIME})({question})") }))
+                .await?;
+            if !answer.is_null() {
+                return Err(answer["message"].as_str().unwrap_or_default().to_owned().into());
+            }
+            dialog = self.send("dialog", Value::Null).await?;
+        }
+
+        match dialog["message"].as_str().unwrap_or_default() {
+            actual if actual == message => Ok(()),
+            actual => Err(format!("the dialog says {actual:?}").into()),
+        }
+    }
+
+    async fn no_javascript_errors(&self) -> Result<(), Problem> {
+        match self.console_errors().await.into_iter().next() {
+            Some(error) => Err(error.into()),
+            None => Ok(()),
+        }
+    }
+
+    async fn no_console_logs(&self) -> Result<(), Problem> {
+        match self.console().await.into_iter().next() {
+            Some((_, message)) => Err(message.into()),
+            None => Ok(()),
+        }
+    }
+
     async fn console_errors(&self) -> Vec<String> {
+        self.console()
+            .await
+            .into_iter()
+            .filter(|(level, _)| level == "SEVERE")
+            .map(|(_, message)| message)
+            .collect()
+    }
+
+    /// Everything the page has written to the console so far.
+    async fn console(&self) -> Vec<(String, String)> {
         let logs = self.send("logs", Value::Null).await.unwrap_or_default();
         let mut console = self.tab.console.lock().unwrap_or_else(PoisonError::into_inner);
 
         for log in logs.as_array().into_iter().flatten() {
             let message = log["message"].as_str().unwrap_or_default();
             // Chrome always asks for an icon, which says nothing about the page.
-            if log["level"] == "SEVERE" && !message.contains("/favicon.ico") {
-                console.push(message.to_owned());
+            if !message.contains("/favicon.ico") {
+                let level = log["level"].as_str().unwrap_or_default();
+                console.push((level.to_owned(), message.to_owned()));
             }
         }
 

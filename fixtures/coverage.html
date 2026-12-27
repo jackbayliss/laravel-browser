@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>Coverage page</title>
+    <style>
+        #menu { position: relative; }
+        #menu ul { display: none; position: absolute; background: white; }
+        #menu:hover ul { display: block; }
+        .box { display: inline-block; width: 100px; height: 60px; border: 1px solid; }
+        #handle { width: 40px; height: 40px; background: gray; }
+        .tall { height: 1600px; }
+    </style>
+</head>
+<body>
+    <button ondblclick="say('twice')">Twice</button>
+    <button oncontextmenu="say('context'); return false">Options</button>
+    <div id="menu"><span>Menu</span><ul><li>Hidden until hovered</li></ul></div>
+
+    <div class="box" id="card" draggable="true" ondragstart="event.dataTransfer.setData('text', 'card')">Card</div>
+    <div class="box" id="done" ondragover="event.preventDefault()" ondrop="say('dropped')">Done</div>
+    <div id="handle"></div>
+
+    <label>Name <input id="name" value="Taylor"></label>
+    <label>Colour <select><option value="r">Red</option><option value="g" selected>Green</option></select></label>
+    <label><input type="checkbox" id="some"> Some of them</label>
+
+    <a href="/pages/second" class="docs" data-kind="guide" aria-label="Read the docs" rel="help noopener">Docs</a>
+    <p id="empty"></p>
+    <p id="hidden" hidden>Hidden words</p>
+    <img alt="Fine" src="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%271%27 height=%271%27/%3E">
+
+    <button onclick="setTimeout(() => alert('Later'), 200)">Warn soon</button>
+    <button onclick="document.querySelector('#broken').src = '/nowhere.png'">Break an image</button>
+    <img id="broken" alt="">
+    <button onclick="console.log('chatty')">Log</button>
+
+    <div class="tall"></div>
+    <button id="far">Far away</button>
+
+    <p>Said: <output id="said"></output></p>
+
+    <script>
+        const say = (text) => document.querySelector('#said').textContent = text;
+        document.querySelector('#some').indeterminate = true;
+
+        const handle = document.querySelector('#handle');
+        handle.onmousedown = (start) => addEventListener('mouseup', (end) => say(`moved ${Math.round(end.clientX - start.clientX)} ${Math.round(end.clientY - start.clientY)}`), { once: true });
+    </script>
+</body>
+</html>
