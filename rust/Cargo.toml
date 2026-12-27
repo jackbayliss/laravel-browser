@@ -13,7 +13,7 @@ include = ["/src", "/LICENSE"]
 
 [dependencies]
 # For comparing screenshots. `reqwest` and the framework already build it.
-base64 = "0.22"
+base64 = "0.23"
 laravel-rust = { version = "0.7", default-features = false }
 # Only for `acting_as` and server errors: the types a test request uses to carry its user and its
 # reports aren't exported by `laravel-rust` itself.
