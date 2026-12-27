@@ -9,7 +9,7 @@ use futures_util::FutureExt;
 use laravel::axum;
 use laravel::model::create;
 use laravel::testing::prelude::*;
-use laravel_browser::Visit;
+use laravel_browser::{Device, Visit};
 
 use crate::app::{Note, User, create as application, create_with_https};
 
@@ -539,6 +539,186 @@ async fn failure_of<T: std::fmt::Debug>(steps: impl Future<Output = T>) -> Strin
 }
 
 /// Every step fails when it should. A step that can't fail proves nothing.
+#[laravel::test(app = application)]
+async fn more_ways_to_use_a_page(app: Application) {
+    app.visit("/pages/coverage")
+        .double_click("Twice")
+        .assert_see_in("#said", "twice")
+        .right_click("Options")
+        .assert_see_in("#said", "context")
+        .drag("#card", "#done")
+        .assert_see_in("#said", "dropped")
+        .drag_by("#handle", 30, 10)
+        .assert_see_in("#said", "moved 30 10")
+        .clear("Name")
+        .assert_value("Name", "")
+        .scroll_to("Far away")
+        .assert_script("window.scrollY > 0", true)
+        .assert_dont_see("Hidden until hovered")
+        .hover("Menu")
+        .assert_see("Hidden until hovered")
+        .await;
+}
+
+#[laravel::test(app = application)]
+async fn more_assertions(app: Application) {
+    let page = app
+        .visit("/pages/coverage?sort=name#top")
+        .assert_dont_see_in("h1, #said", "nothing like this")
+        .assert_see_anything_in(".docs")
+        .assert_see_nothing_in("#empty")
+        .assert_see_link("Docs")
+        .assert_dont_see_link("Pricing")
+        .assert_path_is_not("/")
+        .assert_path_begins_with("/pages")
+        .assert_path_ends_with("coverage")
+        .assert_path_contains("es/cov")
+        .assert_url_is("/pages/coverage?sort=name#top")
+        .assert_fragment_is("top")
+        .assert_fragment_is_not("bottom")
+        .assert_fragment_begins_with("to")
+        .assert_title_contains("Coverage")
+        .assert_query_string_present("sort")
+        .assert_query_string_has("sort", "name")
+        .assert_query_string_missing("page")
+        .assert_attribute(".docs", "href", "/pages/second")
+        .assert_attribute_contains(".docs", "rel", "help")
+        .assert_attribute_doesnt_contain(".docs", "rel", "nofollow")
+        .assert_attribute_missing(".docs", "target")
+        .assert_aria_attribute(".docs", "label", "Read the docs")
+        .assert_data_attribute(".docs", "kind", "guide")
+        .assert_present("#hidden")
+        .assert_not_present("#nowhere")
+        .assert_not_focused("Name")
+        .click("Name")
+        .assert_focused("Name")
+        .assert_selected("Colour", "Green")
+        .assert_not_selected("Colour", "r")
+        .assert_value_is_not("Name", "Abigail")
+        .press("Rename soon")
+        .assert_value_is_not("Name", "Taylor")
+        .assert_script("(document.querySelector('#name').value = 'Taylor')", "Taylor")
+        .assert_indeterminate("Some of them")
+        .assert_source_has(r#"data-kind="guide""#)
+        .assert_source_missing("data-nothing")
+        .assert_script("document.title", "Coverage page")
+        .assert_no_broken_images()
+        .assert_no_smoke()
+        .press("Warn soon")
+        .assert_dialog_opened("Later")
+        .accept_dialog()
+        .await;
+
+    assert_eq!(page.value("Name").await, "Taylor");
+    assert_eq!(page.attribute(".docs", "data-kind").await, "guide");
+    assert_eq!(page.title().await, "Coverage page");
+    assert!(page.content().await.contains("Far away"));
+}
+
+#[laravel::test(app = application)]
+async fn setting_up_the_browser(app: Application) {
+    app.visit("/pages/settings")
+        .locale("da-DK")
+        .timezone("Asia/Tokyo")
+        .on(Device::IPhone15)
+        .geolocation(55.5, 12.5)
+        .assert_see_in("#locale", "da-DK da-DK")
+        .assert_see_in("#timezone", "Asia/Tokyo")
+        .assert_see_in("#size", "393 touch true")
+        .press("Where am I?")
+        .assert_see_in("#place", "55.5, 12.5")
+        .offline()
+        .assert_see_in("#network", "offline")
+        .online()
+        .assert_see_in("#network", "online")
+        .visit("/headers")
+        .assert_see_in("#agent", "iPhone")
+        .assert_see_in("#language", "da-DK")
+        .await;
+}
+
+#[laravel::test(app = application)]
+async fn cookies_and_held_keys(app: Application) {
+    let page = app
+        .visit("/pages/settings")
+        .set_cookie("flavour", "oatmeal")
+        .assert_has_cookie("flavour")
+        .assert_cookie_missing("theme")
+        .press("Remember")
+        .assert_see("saved")
+        .assert_has_cookie("theme")
+        .hold_key("shift")
+        .press("Choose")
+        .assert_see_in("#said", "shift click")
+        .release_key("shift")
+        .press("Choose")
+        .assert_script("document.querySelector('#said').textContent", "click")
+        .await;
+
+    assert_eq!(page.cookie("flavour").await, "oatmeal");
+}
+
+#[laravel::test(app = application)]
+async fn steps_inside_a_frame(app: Application) {
+    app.visit("/pages/settings")
+        .within_frame("#inner", |frame| {
+            frame
+                .fill("Card number", "4242")
+                .press("Pay")
+                .assert_see("paid 4242")
+                .assert_path_is("/pages/frame")
+        })
+        .assert_dont_see("paid 4242")
+        .await;
+}
+
+#[laravel::test(app = application)]
+async fn accessibility_and_screenshots(app: Application) {
+    let directory = tempfile::tempdir().expect("a temporary directory");
+    let picture = directory.path().join("home.png");
+
+    app.visit("/pages/accessible")
+        .screenshot(&picture)
+        .assert_no_accessibility_issues()
+        .assert_screenshot_matches(&picture)
+        .await;
+}
+
+#[laravel::test(app = application)]
+async fn a_changed_page_doesnt_match_its_screenshot(app: Application) {
+    let directory = tempfile::tempdir().expect("a temporary directory");
+    let picture = directory.path().join("home.png");
+
+    let failure = failure_of(
+        app.visit("/pages/accessible")
+            .wait_up_to(1.second())
+            .screenshot(&picture)
+            .press("Spoil it")
+            .assert_screenshot_matches(&picture)
+            .into_future(),
+    )
+    .await;
+
+    assert!(failure.contains("pixels are different"), "{failure}");
+}
+
+#[laravel::test(app = application)]
+async fn steps_in_a_popup(app: Application) {
+    app.visit("/pages/settings")
+        .press("Pay in a window")
+        .within_popup(|popup| {
+            popup
+                .fill("Card number", "4242")
+                .press("Pay")
+                .assert_see("paid 4242")
+                .assert_path_is("/pages/frame")
+        })
+        .assert_path_is("/pages/settings")
+        .press("Choose")
+        .assert_see("click")
+        .await;
+}
+
 macro_rules! failures {
     ($($name:ident: $path:literal $(. $step:ident($($argument:expr),*))+ => [$($want:literal),+],)*) => {
         mod failures {
@@ -609,6 +789,14 @@ failures! {
     enabled: "/pages/fields".assert_enabled("Publish") => ["\"Publish\" is disabled"],
     enabled_nothing: "/register".assert_enabled("Register") => ["there's no field or button \"Register\"", "\"Name\", \"Email\", \"Password\", \"Sign up\""],
     disabled: "/pages/fields".assert_disabled("Save") => ["\"Save\" is enabled"],
+    more_assert_attribute_contains: "/pages/coverage".wait_up_to(1.second()).assert_attribute_contains(".docs", "rel", "zzz") => ["is \"help noopener\""],
+    accessibility: "/pages/accessible".press("Spoil it").assert_no_accessibility_issues() => ["pass the accessibility checks", "label"],
+    cookie: "/pages/coverage".assert_has_cookie("nope") => ["there's no cookie \"nope\""],
+    cookie_missing: "/pages/coverage".set_cookie("flavour", "oat").assert_cookie_missing("flavour") => ["there's a cookie \"flavour\""],
+    hold_key: "/pages/coverage".hold_key("super") => ["there's no key to hold called \"super\""],
+    frame: "/pages/coverage".wait_up_to(1.second()).within_frame("#nope", |frame| frame) => ["there's no frame \"#nope\""],
+    time_zone: "/pages/coverage".timezone("Nowhere/Here") => ["use the time zone \"Nowhere/Here\""],
+    popup: "/pages/coverage".wait_up_to(1.second()).within_popup(|popup| popup) => ["couldn't look within the popup", "didn't open a window or tab"],
     a_server_error: "/broken".assert_see("Printed") => ["Server error: GET /broken: the printer is on fire"],
     javascript: "/pages/clicks".press("Break").assert_no_javascript_errors() => ["nothing is not defined"],
     an_open_dialog: "/pages/clicks".press("Ask").assert_see("All") => ["the page is showing the confirm \"Sure?\"", "accept_dialog"],

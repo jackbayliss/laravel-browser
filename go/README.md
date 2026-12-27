@@ -175,6 +175,23 @@ HEADED=1 go test ./tests/feature -run GuestsCanSignUp
 | `Attach("Avatar", "me.png")` | Uploads a file |
 | `Attach("Photos", "a.png", "b.png")` | Uploads several files |
 | `Within("#post-7", …)` | Works inside one part of the page |
+| `DoubleClick("Edit")` | Clicks twice |
+| `RightClick("File")` | Opens a context menu |
+| `Hover("Account")` | Puts the mouse over something |
+| `Drag("#card", "#done")` | Drags one thing onto another |
+| `DragBy("#handle", 30, 0)` | Drags something across and down by pixels |
+| `Clear("Title")` | Empties a field |
+| `ScrollTo("Comments")` | Scrolls to something |
+| `Offline()` `Online()` | Cuts the network, or brings it back |
+| `SetCookie("theme", "dark")` | Gives the browser a cookie |
+| `On(browser.IPhone15)` | Shows the page as that phone or tablet would |
+| `Locale("da-DK")` | Sets the language and region |
+| `Timezone("Asia/Tokyo")` | Sets the time zone |
+| `Geolocation(55.5, 12.5)` | Puts the browser somewhere |
+| `UserAgent("Bot")` | Changes what the browser says it is |
+| `HoldKey("shift")` `ReleaseKey("shift")` | Holds a key down for the clicks in between |
+| `WithinFrame("#payment", …)` | Works inside an iframe |
+| `WithinPopup(…)` | Works in a window or tab the page opened |
 | `WaitUpTo(time.Minute)` | Gives the next steps longer than five seconds |
 | `Back()` `Forward()` `Refresh()` | Uses the browser's own buttons |
 | `AcceptDialog()` `DismissDialog()` | Clicks OK or Cancel on an alert |
@@ -200,9 +217,57 @@ HEADED=1 go test ./tests/feature -run GuestsCanSignUp
 | `AssertVisible(".card")` | Something matches a CSS selector |
 | `AssertMissing(".card")` | Nothing does, or it's hidden |
 | `AssertCount("li", 3)` | How many there are |
+| `AssertDontSeeIn("h1", "Draft")` | The text isn't in one part of the page |
+| `AssertSeeAnythingIn("#total")` | That part says something |
+| `AssertSeeNothingIn("#total")` | That part says nothing |
+| `AssertSeeLink("Docs")` | There is a link with this name |
+| `AssertDontSeeLink("Admin")` | There isn't |
+| `AssertPathIsNot("/login")` | You're not on that page |
+| `AssertPathBeginsWith("/posts")` | How the path begins |
+| `AssertPathEndsWith("/edit")` | How it ends |
+| `AssertPathContains("posts")` | What it contains |
+| `AssertURLIs("/posts?page=2")` | The whole address |
+| `AssertQueryStringHas("page", "2")` | The query string has this value |
+| `AssertQueryStringPresent("page")` | It has this name |
+| `AssertQueryStringMissing("page")` | It doesn't |
+| `AssertFragmentIs("comments")` | The part after `#` |
+| `AssertFragmentIsNot("top")` | It's something else |
+| `AssertFragmentBeginsWith("comment-")` | How it begins |
+| `AssertTitleContains("Posts")` | The title contains this |
+| `AssertAttribute("a", "href", "/posts")` | An attribute has this value |
+| `AssertAttributeContains("a", "rel", "help")` | An attribute contains this |
+| `AssertAttributeDoesntContain("a", "rel", "help")` | It doesn't |
+| `AssertAttributeMissing("a", "target")` | There's no such attribute |
+| `AssertAriaAttribute("a", "label", "Docs")` | An `aria-` attribute |
+| `AssertDataAttribute("a", "kind", "guide")` | A `data-` attribute |
+| `AssertPresent("#modal")` | Something is on the page, even if it's hidden |
+| `AssertNotPresent("#modal")` | It isn't there at all |
+| `AssertFocused("Title")` | A field has the focus |
+| `AssertNotFocused("Title")` | It doesn't |
+| `AssertSelected("Country", "Denmark")` | An option is chosen |
+| `AssertNotSelected("Country", "Denmark")` | It isn't |
+| `AssertValueIsNot("Title", "Hello")` | A field has something else |
+| `AssertIndeterminate("Select all")` | A checkbox is neither on nor off |
+| `AssertSourceHas("<h1>")` | The HTML has this |
+| `AssertSourceMissing("<h1>")` | It doesn't |
+| `AssertScript("document.title", "Posts")` | A JavaScript expression comes to be this |
+| `AssertDialogOpened("Sure?")` | A dialog opens with this message |
+| `AssertNoBrokenImages()` | Every picture loaded |
+| `AssertNoConsoleLogs()` | Nothing was written to the console |
+| `AssertNoSmoke()` | No console logs or JavaScript errors |
+| `AssertHasCookie("theme")` | The browser has a cookie |
+| `AssertCookieMissing("theme")` | It doesn't |
+| `AssertNoAccessibilityIssues()` | No serious accessibility problems |
+| `AssertScreenshotMatches("testdata/home.png")` | The page looks like the saved picture |
 | `AssertNoJavaScriptErrors()` | The page's JavaScript is healthy |
 
-Need something that isn't here? `Text`, `URL`, and `Script` give you the value, so you can check it however you like.
+Need something that isn't here? `Text`, `Value`, `Attribute`, `Title`, `Content`, `URL`, and `Script` give you the value, so you can check it however you like.
+
+Go can set the browser up before the first page is loaded, with `Open`:
+
+```go
+browser.Open(t, client).Locale("da-DK").On(browser.IPhone15).Visit("/")
+```
 
 ## GitHub Actions
 
@@ -348,8 +413,8 @@ Yes, on Ubuntu, Windows, and macOS runners. See [GitHub Actions](#github-actions
 
 - **Server-sent events** reach the browser all at once when the response finishes, rather than one by one.
 - **Logging out** has no effect while a test uses `ActingAs`, because it logs the user in on every request. To test logging out, sign in through your own login form first.
-- **Links that open a new tab** open in the same one, so your test can carry on there. A tab that JavaScript opens by itself can't be tested yet.
-- **Iframes and shadow DOM** can't be seen into yet, so text and buttons inside them aren't found.
+- **Links that open a new tab** open in the same one, so your test can carry on there. For a window that JavaScript opens, such as to sign in, use `WithinPopup`.
+- **Iframes** are seen into with `WithinFrame`, as long as they're your own application's. Shadow DOM can't be seen into yet.
 
 ## License
 

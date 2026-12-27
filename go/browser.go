@@ -50,6 +50,9 @@ type Page struct {
 	tab    *connection
 	scopes []string
 	logs   *[]logEntry
+	frame  string // The iframe that steps are in, or "" for the page itself.
+
+	emulated *emulated
 }
 
 type logEntry struct {
@@ -70,17 +73,7 @@ type logEntry struct {
 func Visit(t testing.TB, client *laraveltest.Client, path string) *Page {
 	t.Helper()
 
-	tab, err := open(timeout)
-	if err != nil {
-		t.Fatalf("browser: %v", err)
-	}
-	// The page closes before the server does, so its open requests don't hold the server up.
-	server := serve(t, client)
-	t.Cleanup(func() { tab.conn.Close() })
-
-	page := &Page{t: t, server: server, tab: tab, logs: &[]logEntry{}}
-
-	return page.Visit(path)
+	return Open(t, client).Visit(path)
 }
 
 // Visit goes to another path of the application, or to a full URL.
@@ -505,7 +498,10 @@ func (p *Page) act(what, find, command string, payload map[string]any, args ...a
 		for key, value := range payload {
 			request[key] = value
 		}
-		err := p.tab.send(command, request, nil)
+		if command == "click" && p.emulated.modifiers != 0 {
+			request["modifiers"] = p.emulated.modifiers
+		}
+		err := p.tab.send(command, p.inFrame(request), nil)
 		if err == nil {
 			return true
 		}
@@ -530,6 +526,13 @@ type answer struct {
 func (p *Page) run(what, action string, args ...any) json.RawMessage {
 	p.t.Helper()
 
+	return p.runScript(what, "undefined", action, args...)
+}
+
+// runScript also gives the page a JavaScript expression, as a function so that nothing needs eval.
+func (p *Page) runScript(what, expression, action string, args ...any) json.RawMessage {
+	p.t.Helper()
+
 	if args == nil {
 		args = []any{}
 	}
@@ -547,7 +550,7 @@ func (p *Page) run(what, action string, args ...any) json.RawMessage {
 		}
 
 		var reply *answer
-		err = p.tab.send("evaluate", map[string]any{"expression": "(" + runtimeJS + ")(" + string(question) + ")"}, &reply)
+		err = p.tab.send("evaluate", p.inFrame(map[string]any{"expression": "(" + runtimeJS + ")(" + string(question) + ", () => (" + expression + "))"}), &reply)
 		switch {
 		case err != nil && navigated(err) && time.Now().Before(deadline):
 			time.Sleep(5 * time.Millisecond)
@@ -565,7 +568,7 @@ func (p *Page) run(what, action string, args ...any) json.RawMessage {
 
 // navigated reports whether err means that the page went away, rather than that something failed.
 func navigated(err error) bool {
-	for _, sign := range []string{"Execution context was destroyed", "Cannot find default execution context", "Inspected target navigated or closed", "driver runtime missing"} {
+	for _, sign := range []string{"Execution context was destroyed", "Cannot find default execution context", "Inspected target navigated or closed", "driver runtime missing", "Cannot find context with specified id"} {
 		if strings.Contains(err.Error(), sign) {
 			return true
 		}

@@ -231,6 +231,23 @@ HEADED=1 cargo test guests_can_sign_up
 | `Attach("Avatar", "me.png")` | `attach("Avatar", "me.png")` | Uploads a file |
 | `Attach("Photos", "a.png", "b.png")` | `attach_many("Photos", ["a.png", "b.png"])` | Uploads several files |
 | `Within("#post-7", …)` | `within("#post-7", …)` | Works inside one part of the page |
+| `DoubleClick("Edit")` | `double_click("Edit")` | Clicks twice |
+| `RightClick("File")` | `right_click("File")` | Opens a context menu |
+| `Hover("Account")` | `hover("Account")` | Puts the mouse over something |
+| `Drag("#card", "#done")` | `drag("#card", "#done")` | Drags one thing onto another |
+| `DragBy("#handle", 30, 0)` | `drag_by("#handle", 30, 0)` | Drags something across and down by pixels |
+| `Clear("Title")` | `clear("Title")` | Empties a field |
+| `ScrollTo("Comments")` | `scroll_to("Comments")` | Scrolls to something |
+| `Offline()` `Online()` | `offline()` `online()` | Cuts the network, or brings it back |
+| `SetCookie("theme", "dark")` | `set_cookie("theme", "dark")` | Gives the browser a cookie |
+| `On(browser.IPhone15)` | `on(Device::IPhone15)` | Shows the page as that phone or tablet would |
+| `Locale("da-DK")` | `locale("da-DK")` | Sets the language and region |
+| `Timezone("Asia/Tokyo")` | `timezone("Asia/Tokyo")` | Sets the time zone |
+| `Geolocation(55.5, 12.5)` | `geolocation(55.5, 12.5)` | Puts the browser somewhere |
+| `UserAgent("Bot")` | `user_agent("Bot")` | Changes what the browser says it is |
+| `HoldKey("shift")` `ReleaseKey("shift")` | `hold_key("shift")` `release_key("shift")` | Holds a key down for the clicks in between |
+| `WithinFrame("#payment", …)` | `within_frame("#payment", …)` | Works inside an iframe |
+| `WithinPopup(…)` | `within_popup(…)` | Works in a window or tab the page opened |
 | `WaitUpTo(time.Minute)` | `wait_up_to(1.minute())` | Gives the next steps longer than five seconds |
 | `Back()` `Forward()` `Refresh()` | `back()` `forward()` `refresh()` | Uses the browser's own buttons |
 | `AcceptDialog()` `DismissDialog()` | `accept_dialog()` `dismiss_dialog()` | Clicks OK or Cancel on an alert |
@@ -256,9 +273,57 @@ HEADED=1 cargo test guests_can_sign_up
 | `AssertVisible(".card")` | `assert_visible(".card")` | Something matches a CSS selector |
 | `AssertMissing(".card")` | `assert_missing(".card")` | Nothing does, or it's hidden |
 | `AssertCount("li", 3)` | `assert_count("li", 3)` | How many there are |
+| `AssertDontSeeIn("h1", "Draft")` | `assert_dont_see_in("h1", "Draft")` | The text isn't in one part of the page |
+| `AssertSeeAnythingIn("#total")` | `assert_see_anything_in("#total")` | That part says something |
+| `AssertSeeNothingIn("#total")` | `assert_see_nothing_in("#total")` | That part says nothing |
+| `AssertSeeLink("Docs")` | `assert_see_link("Docs")` | There is a link with this name |
+| `AssertDontSeeLink("Admin")` | `assert_dont_see_link("Admin")` | There isn't |
+| `AssertPathIsNot("/login")` | `assert_path_is_not("/login")` | You're not on that page |
+| `AssertPathBeginsWith("/posts")` | `assert_path_begins_with("/posts")` | How the path begins |
+| `AssertPathEndsWith("/edit")` | `assert_path_ends_with("/edit")` | How it ends |
+| `AssertPathContains("posts")` | `assert_path_contains("posts")` | What it contains |
+| `AssertURLIs("/posts?page=2")` | `assert_url_is("/posts?page=2")` | The whole address |
+| `AssertQueryStringHas("page", "2")` | `assert_query_string_has("page", "2")` | The query string has this value |
+| `AssertQueryStringPresent("page")` | `assert_query_string_present("page")` | It has this name |
+| `AssertQueryStringMissing("page")` | `assert_query_string_missing("page")` | It doesn't |
+| `AssertFragmentIs("comments")` | `assert_fragment_is("comments")` | The part after `#` |
+| `AssertFragmentIsNot("top")` | `assert_fragment_is_not("top")` | It's something else |
+| `AssertFragmentBeginsWith("comment-")` | `assert_fragment_begins_with("comment-")` | How it begins |
+| `AssertTitleContains("Posts")` | `assert_title_contains("Posts")` | The title contains this |
+| `AssertAttribute("a", "href", "/posts")` | `assert_attribute("a", "href", "/posts")` | An attribute has this value |
+| `AssertAttributeContains("a", "rel", "help")` | `assert_attribute_contains("a", "rel", "help")` | An attribute contains this |
+| `AssertAttributeDoesntContain("a", "rel", "help")` | `assert_attribute_doesnt_contain("a", "rel", "help")` | It doesn't |
+| `AssertAttributeMissing("a", "target")` | `assert_attribute_missing("a", "target")` | There's no such attribute |
+| `AssertAriaAttribute("a", "label", "Docs")` | `assert_aria_attribute("a", "label", "Docs")` | An `aria-` attribute |
+| `AssertDataAttribute("a", "kind", "guide")` | `assert_data_attribute("a", "kind", "guide")` | A `data-` attribute |
+| `AssertPresent("#modal")` | `assert_present("#modal")` | Something is on the page, even if it's hidden |
+| `AssertNotPresent("#modal")` | `assert_not_present("#modal")` | It isn't there at all |
+| `AssertFocused("Title")` | `assert_focused("Title")` | A field has the focus |
+| `AssertNotFocused("Title")` | `assert_not_focused("Title")` | It doesn't |
+| `AssertSelected("Country", "Denmark")` | `assert_selected("Country", "Denmark")` | An option is chosen |
+| `AssertNotSelected("Country", "Denmark")` | `assert_not_selected("Country", "Denmark")` | It isn't |
+| `AssertValueIsNot("Title", "Hello")` | `assert_value_is_not("Title", "Hello")` | A field has something else |
+| `AssertIndeterminate("Select all")` | `assert_indeterminate("Select all")` | A checkbox is neither on nor off |
+| `AssertSourceHas("<h1>")` | `assert_source_has("<h1>")` | The HTML has this |
+| `AssertSourceMissing("<h1>")` | `assert_source_missing("<h1>")` | It doesn't |
+| `AssertScript("document.title", "Posts")` | `assert_script("document.title", "Posts")` | A JavaScript expression comes to be this |
+| `AssertDialogOpened("Sure?")` | `assert_dialog_opened("Sure?")` | A dialog opens with this message |
+| `AssertNoBrokenImages()` | `assert_no_broken_images()` | Every picture loaded |
+| `AssertNoConsoleLogs()` | `assert_no_console_logs()` | Nothing was written to the console |
+| `AssertNoSmoke()` | `assert_no_smoke()` | No console logs or JavaScript errors |
+| `AssertHasCookie("theme")` | `assert_has_cookie("theme")` | The browser has a cookie |
+| `AssertCookieMissing("theme")` | `assert_cookie_missing("theme")` | It doesn't |
+| `AssertNoAccessibilityIssues()` | `assert_no_accessibility_issues()` | No serious accessibility problems |
+| `AssertScreenshotMatches("testdata/home.png")` | `assert_screenshot_matches("tests/screenshots/home.png")` | The page looks like the saved picture |
 | `AssertNoJavaScriptErrors()` | `assert_no_javascript_errors()` | The page's JavaScript is healthy |
 
-Need something that isn't here? `Text`, `URL`, and `Script` (`text`, `url`, and `script` in Rust) give you the value, so you can check it however you like.
+Need something that isn't here? `Text`, `Value`, `Attribute`, `Title`, `Content`, `URL`, and `Script` (lowercase in Rust) give you the value, so you can check it however you like.
+
+Go can set the browser up before the first page is loaded, with `Open`:
+
+```go
+browser.Open(t, client).Locale("da-DK").On(browser.IPhone15).Visit("/")
+```
 
 ## GitHub Actions
 
@@ -346,8 +411,8 @@ Yes, on Ubuntu, Windows, and macOS runners. See [GitHub Actions](#github-actions
 
 - **Server-sent events in Laravel for Go** reach the browser all at once when the response finishes, rather than one by one.
 - **Logging out** has no effect while a test uses `ActingAs` or `acting_as`, because they log the user in on every request. To test logging out, sign in through your own login form first.
-- **Links that open a new tab** open in the same one, so your test can carry on there. A tab that JavaScript opens by itself can't be tested yet.
-- **Iframes and shadow DOM** can't be seen into yet, so text and buttons inside them aren't found.
+- **Links that open a new tab** open in the same one, so your test can carry on there. For a window that JavaScript opens, such as to sign in, use `WithinPopup` (`within_popup` in Rust).
+- **Iframes** are seen into with `WithinFrame` (`within_frame` in Rust), as long as they're your own application's. Shadow DOM can't be seen into yet.
 
 ## License
 

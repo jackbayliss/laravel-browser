@@ -1,6 +1,6 @@
 [package]
 name = "laravel-browser"
-version = "0.4.0"
+version = "0.4.1"
 description = "Browser testing for Laravel for Rust. Write end-to-end tests that run in real Chrome and read like plain English, with no setup."
 edition = "2024"
 rust-version = "1.99"
@@ -12,6 +12,8 @@ categories = ["development-tools::testing", "web-programming"]
 include = ["/src", "/LICENSE"]
 
 [dependencies]
+# For comparing screenshots. `reqwest` and the framework already build it.
+base64 = "0.23"
 laravel-rust = { version = "0.7", default-features = false }
 # Only for `acting_as` and server errors: the types a test request uses to carry its user and its
 # reports aren't exported by `laravel-rust` itself.

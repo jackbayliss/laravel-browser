@@ -110,6 +110,9 @@ fn web(route: &mut Router) {
     route.get("/pages/fields", async || {
         Html(include_str!("../../../fixtures/fields.html"))
     });
+    route.get("/pages/coverage", async || {
+        Html(include_str!("../../../fixtures/coverage.html"))
+    });
     route.get("/pages/clicks", async || {
         Html(include_str!("../../../fixtures/clicks.html"))
     });
@@ -121,6 +124,24 @@ fn web(route: &mut Router) {
         Html(include_str!("../../../fixtures/app.html"))
     });
 
+    route.get("/pages/settings", async || {
+        Html(include_str!("../../../fixtures/settings.html"))
+    });
+    route.get("/pages/frame", async || {
+        Html(include_str!("../../../fixtures/frame.html"))
+    });
+    route.get("/pages/accessible", async || {
+        Html(include_str!("../../../fixtures/accessible.html"))
+    });
+    route.get("/headers", async |request: laravel::http::Request| {
+        let header = |name| request.header(name).unwrap_or_default().to_owned();
+        let body = format!(
+            "<p id=\"agent\">{}</p><p id=\"language\">{}</p>",
+            header("user-agent"),
+            header("accept-language")
+        );
+        page("Headers", &body)
+    });
     route.get("/register", register_form);
     route.post("/register", register);
     route.get("/dashboard", dashboard);

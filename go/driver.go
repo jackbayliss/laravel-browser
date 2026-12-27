@@ -22,14 +22,14 @@ import (
 
 // driverVersion is the browser-driver release this package talks to, and checksums are the
 // SHA-256 of its binaries, so a download that isn't exactly that release never runs.
-const driverVersion = "0.3.1"
+const driverVersion = "0.4.0"
 
 var checksums = map[string]string{
-	"driverd-darwin-arm64":    "95d144c19d6667a9a72835c5099ee14f3f64843d89bc5e76ba216470747c5a5d",
-	"driverd-darwin-x64":      "26cbe2bb857e2ca4a55ae3a1b243013df09189ff89519081797fd7a9a4a48ecd",
-	"driverd-linux-arm64":     "c0dd28bc830a759572a01f7a456c55561e7c8223ba1be59132950f437a5a5914",
-	"driverd-linux-x64":       "011eb1871524c5e10f33694dc878dd406c941ce3f90cf99f337efea27e491c74",
-	"driverd-windows-x64.exe": "a691237df9d4c12406855349d37811da1f1c496d5f22b7ed3b6b947a3825e34d",
+	"driverd-darwin-arm64":    "6ad6cc791194c14422b42a2a9b1f73b24bc02f74da9c0a0450fd3756183ffb0f",
+	"driverd-darwin-x64":      "d58b12e559c0bdb7161f9770e115e746900519d8daac5ecc790637b5b21cf850",
+	"driverd-linux-arm64":     "b443ceb15c6bb68216bb459c053954ca9ba2a3f6342ff278b613b4b8470290e0",
+	"driverd-linux-x64":       "ec05afab72324db911528eb6cbc1b40832da6f7f83400c705342d152b2a400f6",
+	"driverd-windows-x64.exe": "ef3cdafaf443464ef700a8b06d1aad81b59ac55660a1643dbcaeae174b32f3c6",
 }
 
 // startDriver starts the one driver, and its one Chrome, that every test in this process shares.
@@ -126,15 +126,7 @@ func driverBinary() (string, error) {
 		return "", fmt.Errorf("there's no browser driver for %s/%s: build one from github.com/jackbayliss/browser-driver and set BROWSER_DRIVER_BINARY to it", runtime.GOOS, runtime.GOARCH)
 	}
 
-	directory := os.Getenv("BROWSER_DRIVER_CACHE")
-	if directory == "" {
-		cache, err := os.UserCacheDir()
-		if err != nil {
-			cache = os.TempDir()
-		}
-		directory = filepath.Join(cache, "browser-driver")
-	}
-	path := filepath.Join(directory, "v"+driverVersion, file)
+	path := filepath.Join(cacheDirectory(), "v"+driverVersion, file)
 	if _, err := os.Stat(path); err == nil {
 		return path, nil
 	}
@@ -149,6 +141,19 @@ func driverBinary() (string, error) {
 	}
 
 	return path, nil
+}
+
+// cacheDirectory is where downloads are kept.
+func cacheDirectory() string {
+	if directory := os.Getenv("BROWSER_DRIVER_CACHE"); directory != "" {
+		return directory
+	}
+	cache, err := os.UserCacheDir()
+	if err != nil {
+		cache = os.TempDir()
+	}
+
+	return filepath.Join(cache, "browser-driver")
 }
 
 // download saves url to path once its checksum matches. It writes to a name of its own first, so
@@ -233,6 +238,7 @@ func (c *connection) sendWithin(limit time.Duration, command string, payload map
 	if c.page != "" {
 		request["page"] = c.page
 	}
+	// A command may name another page than the connection's own.
 	for key, argument := range payload {
 		request[key] = argument
 	}
