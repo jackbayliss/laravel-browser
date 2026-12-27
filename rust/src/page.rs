@@ -150,10 +150,6 @@ enum Action {
         comparison: &'static str,
         expected: String,
     },
-    ValueIsNot {
-        field: String,
-        value: String,
-    },
     Script {
         javascript: String,
         expected: Value,

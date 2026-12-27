@@ -245,10 +245,7 @@ func (p *Page) AssertNotSelected(field, option string) *Page {
 func (p *Page) AssertValueIsNot(field, value string) *Page {
 	p.t.Helper()
 
-	what := fmt.Sprintf("have something other than %q in %q", value, field)
-	if actual := p.Value(field); actual == value {
-		p.fail(what, "the field "+quote(field)+" has "+quote(actual), nil)
-	}
+	p.run(fmt.Sprintf("have something other than %q in %q", value, field), "valueIsNot", field, value)
 
 	return p
 }

@@ -614,6 +614,9 @@
             || (el instanceof HTMLSelectElement && [...el.selectedOptions].some((o) => same(o.text, value)))
             ? null : `the field ${quote(name)} has ${quote(valueOf(el))}, not ${quote(value)}`),
 
+        valueIsNot: (name, value) => fieldHolds(name, undefined, (el) => valueOf(el) !== value
+            ? null : `the field ${quote(name)} has ${quote(value)}`),
+
         checked: (name, on) => fieldHolds(name, TOGGLES, (el) => isOn(el) === on ? null : `${quote(name)} is ${on ? 'not checked' : 'checked'}`),
 
         async enabled(name, on) {
