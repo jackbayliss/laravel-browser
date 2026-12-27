@@ -126,15 +126,7 @@ func driverBinary() (string, error) {
 		return "", fmt.Errorf("there's no browser driver for %s/%s: build one from github.com/jackbayliss/browser-driver and set BROWSER_DRIVER_BINARY to it", runtime.GOOS, runtime.GOARCH)
 	}
 
-	directory := os.Getenv("BROWSER_DRIVER_CACHE")
-	if directory == "" {
-		cache, err := os.UserCacheDir()
-		if err != nil {
-			cache = os.TempDir()
-		}
-		directory = filepath.Join(cache, "browser-driver")
-	}
-	path := filepath.Join(directory, "v"+driverVersion, file)
+	path := filepath.Join(cacheDirectory(), "v"+driverVersion, file)
 	if _, err := os.Stat(path); err == nil {
 		return path, nil
 	}
@@ -149,6 +141,19 @@ func driverBinary() (string, error) {
 	}
 
 	return path, nil
+}
+
+// cacheDirectory is where downloads are kept.
+func cacheDirectory() string {
+	if directory := os.Getenv("BROWSER_DRIVER_CACHE"); directory != "" {
+		return directory
+	}
+	cache, err := os.UserCacheDir()
+	if err != nil {
+		cache = os.TempDir()
+	}
+
+	return filepath.Join(cache, "browser-driver")
 }
 
 // download saves url to path once its checksum matches. It writes to a name of its own first, so

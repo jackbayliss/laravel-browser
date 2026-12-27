@@ -553,6 +553,39 @@
             return await until(() => !globalThis.__reloading && document.readyState === 'complete') ? ok() : failed('it took too long to load');
         },
 
+        async frame(selector) {
+            const el = await until(() => visibleAll(selector).find((el) => el.matches('iframe, frame')));
+
+            return el ? ok(handleOf(el)) : failed(`there's no frame ${quote(selector)}`);
+        },
+
+        // Says how two pictures differ, or "" if they don't. Chrome reads them, so neither client
+        // needs an image library.
+        async compareImages(expected, actual) {
+            const pixels = async (base64) => {
+                const image = await createImageBitmap(new Blob([Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))]));
+                const context = new OffscreenCanvas(image.width, image.height).getContext('2d');
+                context.drawImage(image, 0, 0);
+
+                return context.getImageData(0, 0, image.width, image.height);
+            };
+            const [before, after] = await Promise.all([pixels(expected), pixels(actual)]);
+
+            if (before.width !== after.width || before.height !== after.height) {
+                return ok(`the page is ${after.width}x${after.height}, and the picture is ${before.width}x${before.height}`);
+            }
+
+            let different = 0;
+
+            for (let i = 0; i < before.data.length; i += 4) {
+                if ([0, 1, 2, 3].some((channel) => before.data[i + channel] !== after.data[i + channel])) {
+                    different++;
+                }
+            }
+
+            return ok(different === 0 ? '' : `${different} pixels are different`);
+        },
+
         async scope() {
             return await until(root) ? ok() : missingScope();
         },

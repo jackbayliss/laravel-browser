@@ -1,11 +1,20 @@
 package browser_test
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 
 	browser "github.com/jackbayliss/laravel-browser/go"
 )
+
+func TestAccessibilityAndScreenshots(t *testing.T) {
+	t.Parallel()
+	picture := filepath.Join(t.TempDir(), "screenshots", "home.png")
+	page := browser.Visit(t, newClient(t), "/pages/accessible")
+
+	page.Screenshot(picture).AssertNoAccessibilityIssues().AssertScreenshotMatches(picture)
+}
 
 func TestMoreWaysToUseAPage(t *testing.T) {
 	t.Parallel()

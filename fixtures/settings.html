@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Settings</title>
+</head>
+<body>
+    <p id="locale"></p>
+    <p id="timezone"></p>
+    <p id="size"></p>
+    <p id="place"></p>
+    <p id="network"></p>
+
+    <button onclick="locate()">Where am I?</button>
+    <button onclick="say((event.shiftKey ? 'shift ' : '') + (event.ctrlKey ? 'control ' : '') + 'click')">Choose</button>
+    <button onclick="document.cookie = 'theme=dark'; say('saved')">Remember</button>
+    <p>Said: <output id="said"></output></p>
+
+    <iframe id="inner" src="/pages/frame" width="300" height="200"></iframe>
+
+    <script>
+        const say = (text) => document.querySelector('#said').textContent = text;
+        const show = (id, text) => document.querySelector(id).textContent = text;
+        const locate = () => navigator.geolocation.getCurrentPosition((at) => show('#place', `${at.coords.latitude}, ${at.coords.longitude}`));
+
+        show('#locale', `${new Intl.NumberFormat().resolvedOptions().locale} ${navigator.language}`);
+        show('#timezone', Intl.DateTimeFormat().resolvedOptions().timeZone);
+        show('#size', `${innerWidth} touch ${navigator.maxTouchPoints > 0}`);
+        show('#network', navigator.onLine ? 'online' : 'offline');
+        addEventListener('offline', () => show('#network', 'offline'));
+        addEventListener('online', () => show('#network', 'online'));
+    </script>
+</body>
+</html>

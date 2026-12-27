@@ -583,7 +583,19 @@ func TestFailuresSayWhatToDo(t *testing.T) {
 		"another dialog":     {"/pages/coverage", func(p *browser.Page) { p.WaitUpTo(time.Second).Press("Warn soon").AssertDialogOpened("Sooner") }, []string{`the dialog says "Later"`}},
 		"read value":         {"/pages/coverage", func(p *browser.Page) { p.WaitUpTo(time.Second).Value("Nope") }, []string{`there's no field "Nope"`}},
 		"read attribute":     {"/pages/coverage", func(p *browser.Page) { p.WaitUpTo(time.Second).Attribute("#nope", "id") }, []string{`"#nope" isn't on the page`}},
-		"a missing script":   {"/", func(p *browser.Page) { p.Script("nope()") }, []string{"nope is not defined"}},
+		"cookie":             {"/pages/coverage", func(p *browser.Page) { p.WaitUpTo(time.Second).AssertHasCookie("nope") }, []string{`there's no cookie "nope"`}},
+		"cookie missing": {"/pages/coverage", func(p *browser.Page) {
+			p.WaitUpTo(time.Second).SetCookie("flavour", "oat").AssertCookieMissing("flavour")
+		}, []string{`there's a cookie "flavour"`}},
+		"hold key":      {"/pages/coverage", func(p *browser.Page) { p.WaitUpTo(time.Second).HoldKey("super") }, []string{`there's no key to hold called "super"`}},
+		"frame":         {"/pages/coverage", func(p *browser.Page) { p.WaitUpTo(time.Second).WithinFrame("#nope", func(*browser.Page) {}) }, []string{`there's no frame "#nope"`}},
+		"timezone":      {"/pages/coverage", func(p *browser.Page) { p.WaitUpTo(time.Second).Timezone("Nowhere/Here") }, []string{`couldn't use the time zone "Nowhere/Here"`}},
+		"accessibility": {"/pages/accessible", func(p *browser.Page) { p.Press("Spoil it").AssertNoAccessibilityIssues() }, []string{"pass the accessibility checks", "label"}},
+		"screenshot": {"/pages/accessible", func(p *browser.Page) {
+			picture := filepath.Join(os.TempDir(), "laravel-browser-failure.png")
+			p.WaitUpTo(time.Second).Screenshot(picture).Press("Spoil it").AssertScreenshotMatches(picture)
+		}, []string{"pixels are different", "-actual.png"}},
+		"a missing script": {"/", func(p *browser.Page) { p.Script("nope()") }, []string{"nope is not defined"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

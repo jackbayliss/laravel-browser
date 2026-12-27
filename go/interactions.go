@@ -27,7 +27,7 @@ func (p *Page) Hover(name string) *Page {
 
 	what := "hover over " + quote(name)
 	var point struct{ X, Y float64 }
-	if err := p.tab.send("point", map[string]any{"selector": p.element(what, name)}, &point); err != nil {
+	if err := p.tab.send("point", p.inFrame(map[string]any{"selector": p.element(what, name)}), &point); err != nil {
 		p.fail(what, err.Error(), nil)
 	}
 	p.do(what, "cdp", map[string]any{"method": "Input.dispatchMouseEvent", "params": map[string]any{
@@ -43,7 +43,7 @@ func (p *Page) Drag(from, to string) *Page {
 
 	what := fmt.Sprintf("drag %q to %q", from, to)
 	source := p.element(what, from)
-	p.do(what, "drag", map[string]any{"selector": source, "target": p.element(what, to)})
+	p.do(what, "drag", p.inFrame(map[string]any{"selector": source, "target": p.element(what, to)}))
 
 	return p
 }
@@ -54,7 +54,7 @@ func (p *Page) DragBy(name string, x, y int) *Page {
 	p.t.Helper()
 
 	what := "drag " + quote(name)
-	p.do(what, "drag", map[string]any{"selector": p.element(what, name), "offset": []int{x, y}})
+	p.do(what, "drag", p.inFrame(map[string]any{"selector": p.element(what, name), "offset": []int{x, y}}))
 
 	return p
 }

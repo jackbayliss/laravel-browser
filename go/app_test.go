@@ -60,7 +60,7 @@ func routes(route *routing.Router, _ *config.Config) {
 	})
 
 	for path, file := range map[string]string{
-		"/pages/coverage": "coverage", "/pages/fields": "fields", "/pages/clicks": "clicks", "/pages/second": "second", "/pages/app": "app", "/pages/app/about": "app",
+		"/pages/coverage": "coverage", "/pages/settings": "settings", "/pages/frame": "frame", "/pages/accessible": "accessible", "/pages/fields": "fields", "/pages/clicks": "clicks", "/pages/second": "second", "/pages/app": "app", "/pages/app/about": "app",
 	} {
 		route.Get(path, func(*web.Request) *web.Response {
 			contents, err := os.ReadFile("../fixtures/" + file + ".html")
@@ -128,6 +128,9 @@ func routes(route *routing.Router, _ *config.Config) {
 
 		return web.RedirectRoute("invitations.show", "invitation", r.PathValue("invitation"))
 	}).Name("invitations.accept")
+	route.Get("/headers", func(r *web.Request) *web.Response {
+		return page("Headers", `<p id="agent">`+html.EscapeString(r.Header.Get("User-Agent"))+`</p><p id="language">`+html.EscapeString(r.Header.Get("Accept-Language"))+`</p>`)
+	})
 	route.Get("/broken", func(*web.Request) *web.Response {
 		return web.Fail(errors.New("the printer is on fire"))
 	})
