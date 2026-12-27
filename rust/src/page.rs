@@ -463,11 +463,11 @@ steps! {
     }
     /// Assert an "aria-" attribute.
     fn assert_aria_attribute(selector: impl Into<String>, name: impl Into<String>, value: impl Into<String>) {
-        { let (selector, name): (&String, &String) = (&selector, &name); format!("check the {} of {selector:?}", format!("aria-{name}")) } => Action::Ask("attribute", json!([selector, format!("aria-{name}"), "is", value]))
+        { let (selector, name): (&String, &String) = (&selector, &name); format!("check the aria-{name} of {selector:?}") } => Action::Ask("attribute", json!([selector, format!("aria-{name}"), "is", value]))
     }
     /// Assert a "data-" attribute.
     fn assert_data_attribute(selector: impl Into<String>, name: impl Into<String>, value: impl Into<String>) {
-        { let (selector, name): (&String, &String) = (&selector, &name); format!("check the {} of {selector:?}", format!("data-{name}")) } => Action::Ask("attribute", json!([selector, format!("data-{name}"), "is", value]))
+        { let (selector, name): (&String, &String) = (&selector, &name); format!("check the data-{name} of {selector:?}") } => Action::Ask("attribute", json!([selector, format!("data-{name}"), "is", value]))
     }
     /// Assert that the page has something a CSS selector finds, hidden or not.
     fn assert_present(selector: impl Into<String>) {
