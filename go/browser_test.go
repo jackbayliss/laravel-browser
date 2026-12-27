@@ -595,6 +595,7 @@ func TestFailuresSayWhatToDo(t *testing.T) {
 			picture := filepath.Join(os.TempDir(), "laravel-browser-failure.png")
 			p.WaitUpTo(time.Second).Screenshot(picture).Press("Spoil it").AssertScreenshotMatches(picture)
 		}, []string{"pixels are different", "-actual.png"}},
+		"popup":            {"/pages/coverage", func(p *browser.Page) { p.WaitUpTo(time.Second).WithinPopup(func(*browser.Page) {}) }, []string{`couldn't look within the popup`, `didn't open a window or tab`}},
 		"a missing script": {"/", func(p *browser.Page) { p.Script("nope()") }, []string{"nope is not defined"}},
 	} {
 		t.Run(name, func(t *testing.T) {

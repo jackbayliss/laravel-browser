@@ -238,6 +238,16 @@ HEADED=1 cargo test guests_can_sign_up
 | `DragBy("#handle", 30, 0)` | `drag_by("#handle", 30, 0)` | Drags something across and down by pixels |
 | `Clear("Title")` | `clear("Title")` | Empties a field |
 | `ScrollTo("Comments")` | `scroll_to("Comments")` | Scrolls to something |
+| `Offline()` `Online()` | `offline()` `online()` | Cuts the network, or brings it back |
+| `SetCookie("theme", "dark")` | `set_cookie("theme", "dark")` | Gives the browser a cookie |
+| `On(browser.IPhone15)` | `on(Device::IPhone15)` | Shows the page as that phone or tablet would |
+| `Locale("da-DK")` | `locale("da-DK")` | Sets the language and region |
+| `Timezone("Asia/Tokyo")` | `timezone("Asia/Tokyo")` | Sets the time zone |
+| `Geolocation(55.5, 12.5)` | `geolocation(55.5, 12.5)` | Puts the browser somewhere |
+| `UserAgent("Bot")` | `user_agent("Bot")` | Changes what the browser says it is |
+| `HoldKey("shift")` `ReleaseKey("shift")` | `hold_key("shift")` `release_key("shift")` | Holds a key down for the clicks in between |
+| `WithinFrame("#payment", …)` | `within_frame("#payment", …)` | Works inside an iframe |
+| `WithinPopup(…)` | `within_popup(…)` | Works in a window or tab the page opened |
 | `WaitUpTo(time.Minute)` | `wait_up_to(1.minute())` | Gives the next steps longer than five seconds |
 | `Back()` `Forward()` `Refresh()` | `back()` `forward()` `refresh()` | Uses the browser's own buttons |
 | `AcceptDialog()` `DismissDialog()` | `accept_dialog()` `dismiss_dialog()` | Clicks OK or Cancel on an alert |
@@ -301,9 +311,19 @@ HEADED=1 cargo test guests_can_sign_up
 | `AssertNoBrokenImages()` | `assert_no_broken_images()` | Every picture loaded |
 | `AssertNoConsoleLogs()` | `assert_no_console_logs()` | Nothing was written to the console |
 | `AssertNoSmoke()` | `assert_no_smoke()` | No console logs or JavaScript errors |
+| `AssertHasCookie("theme")` | `assert_has_cookie("theme")` | The browser has a cookie |
+| `AssertCookieMissing("theme")` | `assert_cookie_missing("theme")` | It doesn't |
+| `AssertNoAccessibilityIssues()` | `assert_no_accessibility_issues()` | No serious accessibility problems |
+| `AssertScreenshotMatches("testdata/home.png")` | `assert_screenshot_matches("tests/screenshots/home.png")` | The page looks like the saved picture |
 | `AssertNoJavaScriptErrors()` | `assert_no_javascript_errors()` | The page's JavaScript is healthy |
 
 Need something that isn't here? `Text`, `Value`, `Attribute`, `Title`, `Content`, `URL`, and `Script` (lowercase in Rust) give you the value, so you can check it however you like.
+
+Go can set the browser up before the first page is loaded, with `Open`:
+
+```go
+browser.Open(t, client).Locale("da-DK").On(browser.IPhone15).Visit("/")
+```
 
 ## GitHub Actions
 
@@ -391,8 +411,8 @@ Yes, on Ubuntu, Windows, and macOS runners. See [GitHub Actions](#github-actions
 
 - **Server-sent events in Laravel for Go** reach the browser all at once when the response finishes, rather than one by one.
 - **Logging out** has no effect while a test uses `ActingAs` or `acting_as`, because they log the user in on every request. To test logging out, sign in through your own login form first.
-- **Links that open a new tab** open in the same one, so your test can carry on there. A tab that JavaScript opens by itself can't be tested yet.
-- **Iframes and shadow DOM** can't be seen into yet, so text and buttons inside them aren't found.
+- **Links that open a new tab** open in the same one, so your test can carry on there. For a window that JavaScript opens, such as to sign in, use `WithinPopup` (`within_popup` in Rust).
+- **Iframes** are seen into with `WithinFrame` (`within_frame` in Rust), as long as they're your own application's. Shadow DOM can't be seen into yet.
 
 ## License
 

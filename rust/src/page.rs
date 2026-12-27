@@ -192,6 +192,8 @@ enum Action {
         present: bool,
     },
     Accessible,
+    OpenPopup,
+    ClosePopup,
     ScreenshotMatches(PathBuf),
 }
 
@@ -769,6 +771,22 @@ impl Steps {
         after
     }
 
+    /// Run steps in a window or tab that the page opened itself, such as to sign in or pay, then
+    /// close it:
+    ///
+    /// ```ignore
+    /// page.press("Sign in with GitHub").within_popup(|popup| popup.press("Authorize")).await;
+    /// ```
+    #[track_caller]
+    pub fn within_popup(mut self, steps: impl FnOnce(Self) -> Self) -> Self {
+        let outside = (std::mem::take(&mut self.scopes), std::mem::take(&mut self.frames));
+
+        let mut after = steps(self.then("look within the popup".to_owned(), Action::OpenPopup));
+        after = after.then("close the popup".to_owned(), Action::ClosePopup);
+        (after.scopes, after.frames) = outside;
+        after
+    }
+
     /// Add a step that sets the browser up. Straight after a visit that opens the browser, it goes
     /// before it, so the first request already has it.
     #[track_caller]
@@ -927,6 +945,12 @@ impl Page {
     #[track_caller]
     pub fn within_frame(&self, selector: impl Into<String>, steps: impl FnOnce(Steps) -> Steps) -> Steps {
         self.steps().within_frame(selector, steps)
+    }
+
+    /// Run steps in a window or tab that the page opened. See [`Steps::within_popup`].
+    #[track_caller]
+    pub fn within_popup(&self, steps: impl FnOnce(Steps) -> Steps) -> Steps {
+        self.steps().within_popup(steps)
     }
 
     /// The address of the page.
@@ -1366,6 +1390,14 @@ impl Page {
                 }
             }
             Action::Accessible => self.accessible().await?,
+            Action::OpenPopup => {
+                let popup = self.send("popup", Value::Null).await?;
+                self.tab.connection.lock().await.popup = Some(popup);
+            }
+            Action::ClosePopup => {
+                let popup = self.tab.connection.lock().await.popup.take();
+                self.send("release", json!({ "page": popup })).await?;
+            }
             Action::ScreenshotMatches(path) => self.screenshot_matches(path).await?,
         }
 

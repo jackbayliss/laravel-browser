@@ -702,6 +702,23 @@ async fn a_changed_page_doesnt_match_its_screenshot(app: Application) {
     assert!(failure.contains("pixels are different"), "{failure}");
 }
 
+#[laravel::test(app = application)]
+async fn steps_in_a_popup(app: Application) {
+    app.visit("/pages/settings")
+        .press("Pay in a window")
+        .within_popup(|popup| {
+            popup
+                .fill("Card number", "4242")
+                .press("Pay")
+                .assert_see("paid 4242")
+                .assert_path_is("/pages/frame")
+        })
+        .assert_path_is("/pages/settings")
+        .press("Choose")
+        .assert_see("click")
+        .await;
+}
+
 macro_rules! failures {
     ($($name:ident: $path:literal $(. $step:ident($($argument:expr),*))+ => [$($want:literal),+],)*) => {
         mod failures {
@@ -779,6 +796,7 @@ failures! {
     hold_key: "/pages/coverage".hold_key("super") => ["there's no key to hold called \"super\""],
     frame: "/pages/coverage".wait_up_to(1.second()).within_frame("#nope", |frame| frame) => ["there's no frame \"#nope\""],
     time_zone: "/pages/coverage".timezone("Nowhere/Here") => ["use the time zone \"Nowhere/Here\""],
+    popup: "/pages/coverage".wait_up_to(1.second()).within_popup(|popup| popup) => ["couldn't look within the popup", "didn't open a window or tab"],
     a_server_error: "/broken".assert_see("Printed") => ["Server error: GET /broken: the printer is on fire"],
     javascript: "/pages/clicks".press("Break").assert_no_javascript_errors() => ["nothing is not defined"],
     an_open_dialog: "/pages/clicks".press("Ask").assert_see("All") => ["the page is showing the confirm \"Sure?\"", "accept_dialog"],

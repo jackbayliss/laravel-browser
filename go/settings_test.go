@@ -52,3 +52,15 @@ func TestStepsInsideAFrame(t *testing.T) {
 		}).
 		AssertDontSee("paid 4242")
 }
+
+func TestStepsInAPopup(t *testing.T) {
+	t.Parallel()
+
+	browser.Visit(t, newClient(t), "/pages/settings").
+		Press("Pay in a window").
+		WithinPopup(func(popup *browser.Page) {
+			popup.Fill("Card number", "4242").Press("Pay").AssertSee("paid 4242").AssertPathIs("/pages/frame")
+		}).
+		AssertPathIs("/pages/settings").
+		Press("Choose").AssertSee("click")
+}

@@ -172,6 +172,16 @@ HEADED=1 cargo test guests_can_sign_up
 | `drag_by("#handle", 30, 0)` | Drags something across and down by pixels |
 | `clear("Title")` | Empties a field |
 | `scroll_to("Comments")` | Scrolls to something |
+| `offline()` `online()` | Cuts the network, or brings it back |
+| `set_cookie("theme", "dark")` | Gives the browser a cookie |
+| `on(Device::IPhone15)` | Shows the page as that phone or tablet would |
+| `locale("da-DK")` | Sets the language and region |
+| `timezone("Asia/Tokyo")` | Sets the time zone |
+| `geolocation(55.5, 12.5)` | Puts the browser somewhere |
+| `user_agent("Bot")` | Changes what the browser says it is |
+| `hold_key("shift")` `release_key("shift")` | Holds a key down for the clicks in between |
+| `within_frame("#payment", …)` | Works inside an iframe |
+| `within_popup(…)` | Works in a window or tab the page opened |
 | `wait_up_to(1.minute())` | Gives the next steps longer than five seconds |
 | `back()` `forward()` `refresh()` | Uses the browser's own buttons |
 | `accept_dialog()` `dismiss_dialog()` | Clicks OK or Cancel on an alert |
@@ -235,6 +245,10 @@ HEADED=1 cargo test guests_can_sign_up
 | `assert_no_broken_images()` | Every picture loaded |
 | `assert_no_console_logs()` | Nothing was written to the console |
 | `assert_no_smoke()` | No console logs or JavaScript errors |
+| `assert_has_cookie("theme")` | The browser has a cookie |
+| `assert_cookie_missing("theme")` | It doesn't |
+| `assert_no_accessibility_issues()` | No serious accessibility problems |
+| `assert_screenshot_matches("tests/screenshots/home.png")` | The page looks like the saved picture |
 | `assert_no_javascript_errors()` | The page's JavaScript is healthy |
 
 Need something that isn't here? `text`, `value`, `attribute`, `title`, `content`, `url`, and `script` give you the value, so you can check it however you like.
@@ -382,8 +396,8 @@ Yes, on Ubuntu, Windows, and macOS runners. See [GitHub Actions](#github-actions
 ## Good to know
 
 - **Logging out** has no effect while a test uses `acting_as`, because it logs the user in on every request. To test logging out, sign in through your own login form first.
-- **Links that open a new tab** open in the same one, so your test can carry on there. A tab that JavaScript opens by itself can't be tested yet.
-- **Iframes and shadow DOM** can't be seen into yet, so text and buttons inside them aren't found.
+- **Links that open a new tab** open in the same one, so your test can carry on there. For a window that JavaScript opens, such as to sign in, use `within_popup`.
+- **Iframes** are seen into with `within_frame`, as long as they're your own application's. Shadow DOM can't be seen into yet.
 
 ## License
 

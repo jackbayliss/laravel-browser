@@ -268,6 +268,34 @@ func (p *Page) WithinFrame(selector string, steps func(frame *Page)) *Page {
 	return p
 }
 
+// WithinPopup runs steps in a window or tab that the page opened itself, such as to sign in or
+// pay, then closes it:
+//
+//	page.Press("Sign in with GitHub").WithinPopup(func(popup *browser.Page) {
+//		popup.Press("Authorize")
+//	})
+func (p *Page) WithinPopup(steps func(popup *Page)) *Page {
+	p.t.Helper()
+
+	var id string
+	if err := p.tab.send("popup", nil, &id); err != nil {
+		p.fail("look within the popup", err.Error(), nil)
+	}
+	// It has its own page in the driver, reached over the same connection.
+	tab := *p.tab
+	tab.page = id
+	popup := *p
+	popup.tab, popup.frame, popup.scopes, popup.logs, popup.emulated = &tab, "", nil, &[]logEntry{}, &emulated{}
+
+	steps(&popup)
+
+	// The connection may have had trouble, which the page needs to know about too.
+	p.tab.broken = tab.broken
+	p.do("close the popup", "release", map[string]any{"page": id})
+
+	return p
+}
+
 // inFrame points a command at the frame these steps are in, if they're in one.
 func (p *Page) inFrame(payload map[string]any) map[string]any {
 	if p.frame != "" {

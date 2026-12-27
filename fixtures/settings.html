@@ -15,6 +15,7 @@
     <button onclick="locate()">Where am I?</button>
     <button onclick="say((event.shiftKey ? 'shift ' : '') + (event.ctrlKey ? 'control ' : '') + 'click')">Choose</button>
     <button onclick="document.cookie = 'theme=dark'; say('saved')">Remember</button>
+    <button onclick="setTimeout(() => window.open('/pages/frame'), 200)">Pay in a window</button>
     <p>Said: <output id="said"></output></p>
 
     <iframe id="inner" src="/pages/frame" width="300" height="200"></iframe>

@@ -17,28 +17,28 @@ type Result<T> = std::result::Result<T, String>;
 
 /// The browser-driver release this crate talks to, and the SHA-256 of its binaries, so a download
 /// that isn't exactly that release never runs.
-const VERSION: &str = "0.3.1";
+const VERSION: &str = "0.4.0";
 
 const CHECKSUMS: [(&str, &str); 5] = [
     (
         "driverd-darwin-arm64",
-        "95d144c19d6667a9a72835c5099ee14f3f64843d89bc5e76ba216470747c5a5d",
+        "6ad6cc791194c14422b42a2a9b1f73b24bc02f74da9c0a0450fd3756183ffb0f",
     ),
     (
         "driverd-darwin-x64",
-        "26cbe2bb857e2ca4a55ae3a1b243013df09189ff89519081797fd7a9a4a48ecd",
+        "d58b12e559c0bdb7161f9770e115e746900519d8daac5ecc790637b5b21cf850",
     ),
     (
         "driverd-linux-arm64",
-        "c0dd28bc830a759572a01f7a456c55561e7c8223ba1be59132950f437a5a5914",
+        "b443ceb15c6bb68216bb459c053954ca9ba2a3f6342ff278b613b4b8470290e0",
     ),
     (
         "driverd-linux-x64",
-        "011eb1871524c5e10f33694dc878dd406c941ce3f90cf99f337efea27e491c74",
+        "ec05afab72324db911528eb6cbc1b40832da6f7f83400c705342d152b2a400f6",
     ),
     (
         "driverd-windows-x64.exe",
-        "a691237df9d4c12406855349d37811da1f1c496d5f22b7ed3b6b947a3825e34d",
+        "ef3cdafaf443464ef700a8b06d1aad81b59ac55660a1643dbcaeae174b32f3c6",
     ),
 ];
 
@@ -216,6 +216,8 @@ pub(crate) struct Connection {
     writer: OwnedWriteHalf,
     page: Option<Value>,
     pub(crate) timeout: Duration,
+    /// The popup that commands go to instead, while steps are inside one.
+    pub(crate) popup: Option<Value>,
     broken: Option<String>,
 }
 
@@ -233,6 +235,7 @@ impl Connection {
             writer,
             page: None,
             timeout,
+            popup: None,
             broken: None,
         };
         connection.page = Some(connection.send("newPage", Value::Null).await?);
@@ -258,8 +261,9 @@ impl Connection {
         request.insert("id".to_owned(), json!(1));
         request.insert("cmd".to_owned(), json!(command));
         request.insert("timeout".to_owned(), json!(self.timeout.as_millis() as u64));
-        if let Some(page) = &self.page {
-            request.insert("page".to_owned(), page.clone());
+        // A command may name another page than the connection's own.
+        if let Some(page) = self.popup.as_ref().or(self.page.as_ref()) {
+            request.entry("page").or_insert_with(|| page.clone());
         }
         let mut line = Value::Object(request).to_string();
         line.push('\n');
