@@ -491,7 +491,7 @@ steps! {
     }
     /// Assert that a field holds something else.
     fn assert_value_is_not(field: impl Into<String>, value: impl Into<String>) {
-        { let (field, value): (&String, &String) = (&field, &value); format!("have something other than {value:?} in {field:?}") } => Action::ValueIsNot { field, value }
+        { let (field, value): (&String, &String) = (&field, &value); format!("have something other than {value:?} in {field:?}") } => Action::Ask("valueIsNot", json!([field, value]))
     }
     /// Assert that a checkbox is neither on nor off.
     fn assert_indeterminate(field: impl Into<String>) {
@@ -886,12 +886,6 @@ impl Page {
                 };
                 self.ask("compare", &json!([part, comparison, expected]), &step.scopes)
                     .await?;
-            }
-            Action::ValueIsNot { field, value } => {
-                let actual = self.ask("valueOfField", &json!([field]), &step.scopes).await?;
-                if actual.as_str() == Some(value) {
-                    return Err(format!("the field {field:?} has {value:?}").into());
-                }
             }
             Action::Script { javascript, expected } => {
                 self.ask_with("script", &json!([expected]), &step.scopes, javascript)

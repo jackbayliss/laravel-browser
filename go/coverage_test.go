@@ -55,6 +55,8 @@ func TestMoreAssertions(t *testing.T) {
 		AssertSelected("Colour", "Green").
 		AssertNotSelected("Colour", "r").
 		AssertValueIsNot("Name", "Abigail").
+		Press("Rename soon").AssertValueIsNot("Name", "Taylor").
+		AssertScript("(document.querySelector('#name').value = 'Taylor')", "Taylor").
 		AssertIndeterminate("Some of them").
 		AssertSourceHas(`data-kind="guide"`).
 		AssertSourceMissing("data-nothing").
