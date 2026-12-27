@@ -54,6 +54,12 @@ func TestUsersCanPublishAPost(t *testing.T) {
 
 The README lists every step and assertion. Read the installed version's at `$(go list -m -f '{{.Dir}}' github.com/jackbayliss/laravel-browser/go)/README.md`. Never guess one from Laravel Dusk or Pest.
 
+Every step and assertion there is. Don't invent others.
+
+- Steps: `Visit`, `Press`, `Click`, `Fill`, `Keys`, `Check`, `Uncheck`, `Select`, `Attach`, `Within`, `WaitUpTo`, `Back`, `Forward`, `Refresh`, `AcceptDialog`, `DismissDialog`, `AnswerDialog`, `OnMobile`, `Resize`, `InDarkMode`, `Screenshot`, `DoubleClick`, `RightClick`, `Hover`, `Drag`, `DragBy`, `Clear`, `ScrollTo`
+- Assertions: `AssertSee`, `AssertDontSee`, `AssertSeeIn`, `AssertPathIs`, `AssertTitle`, `AssertValue`, `AssertChecked`, `AssertNotChecked`, `AssertEnabled`, `AssertDisabled`, `AssertVisible`, `AssertMissing`, `AssertCount`, `AssertNoJavaScriptErrors`, `AssertDontSeeIn`, `AssertSeeAnythingIn`, `AssertSeeNothingIn`, `AssertSeeLink`, `AssertDontSeeLink`, `AssertPathIsNot`, `AssertPathBeginsWith`, `AssertPathEndsWith`, `AssertPathContains`, `AssertURLIs`, `AssertQueryStringHas`, `AssertQueryStringPresent`, `AssertQueryStringMissing`, `AssertFragmentIs`, `AssertFragmentIsNot`, `AssertFragmentBeginsWith`, `AssertTitleContains`, `AssertAttribute`, `AssertAttributeContains`, `AssertAttributeDoesntContain`, `AssertAttributeMissing`, `AssertAriaAttribute`, `AssertDataAttribute`, `AssertPresent`, `AssertNotPresent`, `AssertFocused`, `AssertNotFocused`, `AssertSelected`, `AssertNotSelected`, `AssertValueIsNot`, `AssertIndeterminate`, `AssertSourceHas`, `AssertSourceMissing`, `AssertScript`, `AssertDialogOpened`, `AssertNoBrokenImages`, `AssertNoConsoleLogs`, `AssertNoSmoke`
+- Values: `Text`, `Value`, `Attribute`, `Title`, `Content`, `URL`, `Script`
+
 ## Running It
 
 ```shell

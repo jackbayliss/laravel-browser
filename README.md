@@ -231,6 +231,13 @@ HEADED=1 cargo test guests_can_sign_up
 | `Attach("Avatar", "me.png")` | `attach("Avatar", "me.png")` | Uploads a file |
 | `Attach("Photos", "a.png", "b.png")` | `attach_many("Photos", ["a.png", "b.png"])` | Uploads several files |
 | `Within("#post-7", …)` | `within("#post-7", …)` | Works inside one part of the page |
+| `DoubleClick("Edit")` | `double_click("Edit")` | Clicks twice |
+| `RightClick("File")` | `right_click("File")` | Opens a context menu |
+| `Hover("Account")` | `hover("Account")` | Puts the mouse over something |
+| `Drag("#card", "#done")` | `drag("#card", "#done")` | Drags one thing onto another |
+| `DragBy("#handle", 30, 0)` | `drag_by("#handle", 30, 0)` | Drags something across and down by pixels |
+| `Clear("Title")` | `clear("Title")` | Empties a field |
+| `ScrollTo("Comments")` | `scroll_to("Comments")` | Scrolls to something |
 | `WaitUpTo(time.Minute)` | `wait_up_to(1.minute())` | Gives the next steps longer than five seconds |
 | `Back()` `Forward()` `Refresh()` | `back()` `forward()` `refresh()` | Uses the browser's own buttons |
 | `AcceptDialog()` `DismissDialog()` | `accept_dialog()` `dismiss_dialog()` | Clicks OK or Cancel on an alert |
@@ -256,9 +263,47 @@ HEADED=1 cargo test guests_can_sign_up
 | `AssertVisible(".card")` | `assert_visible(".card")` | Something matches a CSS selector |
 | `AssertMissing(".card")` | `assert_missing(".card")` | Nothing does, or it's hidden |
 | `AssertCount("li", 3)` | `assert_count("li", 3)` | How many there are |
+| `AssertDontSeeIn("h1", "Draft")` | `assert_dont_see_in("h1", "Draft")` | The text isn't in one part of the page |
+| `AssertSeeAnythingIn("#total")` | `assert_see_anything_in("#total")` | That part says something |
+| `AssertSeeNothingIn("#total")` | `assert_see_nothing_in("#total")` | That part says nothing |
+| `AssertSeeLink("Docs")` | `assert_see_link("Docs")` | There is a link with this name |
+| `AssertDontSeeLink("Admin")` | `assert_dont_see_link("Admin")` | There isn't |
+| `AssertPathIsNot("/login")` | `assert_path_is_not("/login")` | You're not on that page |
+| `AssertPathBeginsWith("/posts")` | `assert_path_begins_with("/posts")` | How the path begins |
+| `AssertPathEndsWith("/edit")` | `assert_path_ends_with("/edit")` | How it ends |
+| `AssertPathContains("posts")` | `assert_path_contains("posts")` | What it contains |
+| `AssertURLIs("/posts?page=2")` | `assert_url_is("/posts?page=2")` | The whole address |
+| `AssertQueryStringHas("page", "2")` | `assert_query_string_has("page", "2")` | The query string has this value |
+| `AssertQueryStringPresent("page")` | `assert_query_string_present("page")` | It has this name |
+| `AssertQueryStringMissing("page")` | `assert_query_string_missing("page")` | It doesn't |
+| `AssertFragmentIs("comments")` | `assert_fragment_is("comments")` | The part after `#` |
+| `AssertFragmentIsNot("top")` | `assert_fragment_is_not("top")` | It's something else |
+| `AssertFragmentBeginsWith("comment-")` | `assert_fragment_begins_with("comment-")` | How it begins |
+| `AssertTitleContains("Posts")` | `assert_title_contains("Posts")` | The title contains this |
+| `AssertAttribute("a", "href", "/posts")` | `assert_attribute("a", "href", "/posts")` | An attribute has this value |
+| `AssertAttributeContains("a", "rel", "help")` | `assert_attribute_contains("a", "rel", "help")` | An attribute contains this |
+| `AssertAttributeDoesntContain("a", "rel", "help")` | `assert_attribute_doesnt_contain("a", "rel", "help")` | It doesn't |
+| `AssertAttributeMissing("a", "target")` | `assert_attribute_missing("a", "target")` | There's no such attribute |
+| `AssertAriaAttribute("a", "label", "Docs")` | `assert_aria_attribute("a", "label", "Docs")` | An `aria-` attribute |
+| `AssertDataAttribute("a", "kind", "guide")` | `assert_data_attribute("a", "kind", "guide")` | A `data-` attribute |
+| `AssertPresent("#modal")` | `assert_present("#modal")` | Something is on the page, even if it's hidden |
+| `AssertNotPresent("#modal")` | `assert_not_present("#modal")` | It isn't there at all |
+| `AssertFocused("Title")` | `assert_focused("Title")` | A field has the focus |
+| `AssertNotFocused("Title")` | `assert_not_focused("Title")` | It doesn't |
+| `AssertSelected("Country", "Denmark")` | `assert_selected("Country", "Denmark")` | An option is chosen |
+| `AssertNotSelected("Country", "Denmark")` | `assert_not_selected("Country", "Denmark")` | It isn't |
+| `AssertValueIsNot("Title", "Hello")` | `assert_value_is_not("Title", "Hello")` | A field has something else |
+| `AssertIndeterminate("Select all")` | `assert_indeterminate("Select all")` | A checkbox is neither on nor off |
+| `AssertSourceHas("<h1>")` | `assert_source_has("<h1>")` | The HTML has this |
+| `AssertSourceMissing("<h1>")` | `assert_source_missing("<h1>")` | It doesn't |
+| `AssertScript("document.title", "Posts")` | `assert_script("document.title", "Posts")` | A JavaScript expression comes to be this |
+| `AssertDialogOpened("Sure?")` | `assert_dialog_opened("Sure?")` | A dialog opens with this message |
+| `AssertNoBrokenImages()` | `assert_no_broken_images()` | Every picture loaded |
+| `AssertNoConsoleLogs()` | `assert_no_console_logs()` | Nothing was written to the console |
+| `AssertNoSmoke()` | `assert_no_smoke()` | No console logs or JavaScript errors |
 | `AssertNoJavaScriptErrors()` | `assert_no_javascript_errors()` | The page's JavaScript is healthy |
 
-Need something that isn't here? `Text`, `URL`, and `Script` (`text`, `url`, and `script` in Rust) give you the value, so you can check it however you like.
+Need something that isn't here? `Text`, `Value`, `Attribute`, `Title`, `Content`, `URL`, and `Script` (lowercase in Rust) give you the value, so you can check it however you like.
 
 ## GitHub Actions
 

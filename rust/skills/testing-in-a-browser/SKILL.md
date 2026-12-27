@@ -49,6 +49,12 @@ async fn users_can_publish_a_post(app: Application) -> laravel::Result<()> {
 
 The README lists every step and assertion. Read it at https://docs.rs/crate/laravel-browser/latest. Never guess one from Laravel Dusk or Pest.
 
+Every step and assertion there is. Don't invent others.
+
+- Steps: `visit`, `press`, `click`, `fill`, `keys`, `check`, `uncheck`, `select`, `attach`, `within`, `wait_up_to`, `back`, `forward`, `refresh`, `accept_dialog`, `dismiss_dialog`, `answer_dialog`, `on_mobile`, `resize`, `in_dark_mode`, `screenshot`, `double_click`, `right_click`, `hover`, `drag`, `drag_by`, `clear`, `scroll_to`
+- Assertions: `assert_see`, `assert_dont_see`, `assert_see_in`, `assert_path_is`, `assert_title`, `assert_value`, `assert_checked`, `assert_not_checked`, `assert_enabled`, `assert_disabled`, `assert_visible`, `assert_missing`, `assert_count`, `assert_no_javascript_errors`, `assert_dont_see_in`, `assert_see_anything_in`, `assert_see_nothing_in`, `assert_see_link`, `assert_dont_see_link`, `assert_path_is_not`, `assert_path_begins_with`, `assert_path_ends_with`, `assert_path_contains`, `assert_url_is`, `assert_query_string_has`, `assert_query_string_present`, `assert_query_string_missing`, `assert_fragment_is`, `assert_fragment_is_not`, `assert_fragment_begins_with`, `assert_title_contains`, `assert_attribute`, `assert_attribute_contains`, `assert_attribute_doesnt_contain`, `assert_attribute_missing`, `assert_aria_attribute`, `assert_data_attribute`, `assert_present`, `assert_not_present`, `assert_focused`, `assert_not_focused`, `assert_selected`, `assert_not_selected`, `assert_value_is_not`, `assert_indeterminate`, `assert_source_has`, `assert_source_missing`, `assert_script`, `assert_dialog_opened`, `assert_no_broken_images`, `assert_no_console_logs`, `assert_no_smoke`
+- Values: `text`, `value`, `attribute`, `title`, `content`, `url`, `script`
+
 ## Running It
 
 ```shell
