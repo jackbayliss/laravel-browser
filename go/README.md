@@ -65,7 +65,7 @@ The command above installs the newest version, which is for the newest Laravel f
 
 | Your Laravel for Go | Laravel Browser | Install it with |
 | --- | --- | --- |
-| 0.5 | 0.4 | `go get github.com/jackbayliss/laravel-browser/go` |
+| 0.7 | 0.4 | `go get github.com/jackbayliss/laravel-browser/go` |
 | 0.4 | 0.3 | `go get github.com/jackbayliss/laravel-browser/go@v0.3.0` |
 | 0.3 | 0.2 | `go get github.com/jackbayliss/laravel-browser/go@v0.2.1` |
 
