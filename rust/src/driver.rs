@@ -17,28 +17,28 @@ type Result<T> = std::result::Result<T, String>;
 
 /// The browser-driver release this crate talks to, and the SHA-256 of its binaries, so a download
 /// that isn't exactly that release never runs.
-const VERSION: &str = "0.4.0";
+const VERSION: &str = "0.4.2";
 
 const CHECKSUMS: [(&str, &str); 5] = [
     (
         "driverd-darwin-arm64",
-        "6ad6cc791194c14422b42a2a9b1f73b24bc02f74da9c0a0450fd3756183ffb0f",
+        "3baf36d4532749af1eee1e8074e25f8788e09915a03f49d3a9efdd4aac655ff9",
     ),
     (
         "driverd-darwin-x64",
-        "d58b12e559c0bdb7161f9770e115e746900519d8daac5ecc790637b5b21cf850",
+        "72981f9082673bc6d872e4a381367435e004ba0f739f8bc561299495382d7589",
     ),
     (
         "driverd-linux-arm64",
-        "b443ceb15c6bb68216bb459c053954ca9ba2a3f6342ff278b613b4b8470290e0",
+        "aed38719d42a8d8c6cde8f979994ea443e18a60599114a8d806bd0796a5d1877",
     ),
     (
         "driverd-linux-x64",
-        "ec05afab72324db911528eb6cbc1b40832da6f7f83400c705342d152b2a400f6",
+        "4f5df0163c7c372f6ed492bfacaeb8d5e768b86662cf2e48c64884f425bbcc8c",
     ),
     (
         "driverd-windows-x64.exe",
-        "ef3cdafaf443464ef700a8b06d1aad81b59ac55660a1643dbcaeae174b32f3c6",
+        "9fb843acf94c2baac0f9d1ae715e62347b03f51c5ccc7011c01e19d073b5a7d9",
     ),
 ];
 
